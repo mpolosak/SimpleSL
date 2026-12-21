@@ -152,12 +152,43 @@ pub enum Error {
 }
 
 impl Error {
-    fn short_message(&self) -> String {
+    pub fn short_message(&self) -> String {
         match self {
             Error::MatchNotCovered(_) => "Match not covered".to_string(),
             Error::MissingReturn(_) => "Missing return".to_string(),
             Error::WrongReturn(error) => error.short_message().to_string(),
             _ => self.to_string(),
+        }
+    }
+
+    pub fn notes(&self) -> Vec<String> {
+        match self {
+            Error::MatchNotCovered(error) => {
+                let uncovered = if error.uncovered_types.is_empty() {
+                    error.checked_type.to_string()
+                } else {
+                    join(error.uncovered_types.iter(), ", ")
+                };
+                vec![
+                    format!("Uncovered types: {uncovered}"),
+                    "Possible fix: add an else (`=>`) arm or add patterns covering the listed types"
+                        .to_string(),
+                ]
+            }
+            Error::WrongReturn(error) => vec![
+                format!(
+                    "The return expression has type {}, but the function was declared to return {}",
+                    error.returned, error.function_return_type
+                ),
+                "Possible fix: return a value matching the declared return type or update the return type declaration"
+                    .to_string(),
+            ],
+            Error::MissingReturn(_) => vec![
+                "This function must return a value on every execution path".to_string(),
+                "Possible fix: add a `return` statement at the end of the function or change the return type to include `#None`"
+                    .to_string(),
+            ],
+            _ => vec![],
         }
     }
 
@@ -171,16 +202,10 @@ impl Error {
                 } else {
                     join(error.uncovered_types.iter(), ", ")
                 };
-                diagnostic = diagnostic
-                    .with_label(
-                        Label::primary((), range)
-                            .with_message(format!("missing coverage for {uncovered}")),
-                    )
-                    .with_notes(vec![
-                        format!("Uncovered types: {uncovered}"),
-                        "Possible fix: add an else (`=>`) arm or add patterns covering the listed types"
-                            .to_string(),
-                    ]);
+                diagnostic = diagnostic.with_label(
+                    Label::primary((), range)
+                        .with_message(format!("missing coverage for {uncovered}")),
+                );
             }
             Error::WrongReturn(error) => {
                 diagnostic =
@@ -197,37 +222,27 @@ impl Error {
                         )),
                     );
                 }
-
-                diagnostic = diagnostic.with_notes(vec![
-                    format!(
-                        "The return expression has type {}, but the function was declared to return {}",
-                        error.returned, error.function_return_type
-                    ),
-                    "Possible fix: return a value matching the declared return type or update the return type declaration"
-                        .to_string(),
-                ]);
             }
             Error::MissingReturn(error) => {
                 diagnostic = diagnostic
+                    .with_label(Label::primary((), range).with_message(format!(
+                        "function may exit without returning {}",
+                        error.return_type
+                    )))
                     .with_label(
-                        Label::primary((), range).with_message(format!(
-                            "function may exit without returning {}",
-                            error.return_type
-                        )),
-                    )
-                    .with_label(
-                        Label::secondary((), error.return_type_range.clone())
-                            .with_message(format!("return type declared as {} here", error.return_type)),
-                    )
-                    .with_notes(vec![
-                        "This function must return a value on every execution path".to_string(),
-                        "Possible fix: add a `return` statement at the end of the function or change the return type to include `#None`"
-                            .to_string(),
-                    ]);
+                        Label::secondary((), error.return_type_range.clone()).with_message(
+                            format!("return type declared as {} here", error.return_type),
+                        ),
+                    );
             }
             _ => {
                 diagnostic = diagnostic.with_label(Label::primary((), range));
             }
+        }
+
+        let notes = self.notes();
+        if !notes.is_empty() {
+            diagnostic = diagnostic.with_notes(notes);
         }
 
         diagnostic
@@ -552,6 +567,7 @@ mod tests {
 
         let error = Error::from(error);
         assert_eq!(error.short_message(), "Wrong return type");
+        assert_eq!(error.notes().len(), 2);
 
         let diagnostic = error.diagnostic(20..33);
         assert_eq!(diagnostic.message, "Wrong return type");
