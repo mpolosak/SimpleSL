@@ -146,7 +146,7 @@ pub enum Error {
     #[from]
     WrongCondition(WrongCondition),
     #[from]
-    WrongInitialization(WrongInitialization),
+    InvalidMutInitialization(InvalidMutInitialization),
     #[from]
     ErrorsWithSource(ErrorsWithSource),
 }
@@ -158,6 +158,7 @@ impl Error {
             Error::MissingReturn(_) => "Missing return".to_string(),
             Error::WrongReturn(error) => error.short_message().to_string(),
             Error::InvalidBinaryOperation(error) => error.short_message().to_string(),
+            Error::InvalidMutInitialization(error) => error.short_message().to_string(),
             _ => self.to_string(),
         }
     }
@@ -183,6 +184,10 @@ impl Error {
             Error::InvalidBinaryOperation(error) => Some(format!(
                 "cannot apply `{}` to {} and {}",
                 error.op, error.lhs, error.rhs
+            )),
+            Error::InvalidMutInitialization(error) => Some(format!(
+                "initialized with {} ({}) but declared as {}",
+                error.given, error.given_type, error.declared
             )),
             _ => None,
         }
@@ -223,6 +228,14 @@ impl Error {
                 "Possible fix: convert operands to compatible types or use an operation supported by both types"
                     .to_string(),
             ],
+            Error::InvalidMutInitialization(error) => vec![
+                format!(
+                    "The mutable value was declared as {}, but the initializer has type {}",
+                    error.declared, error.given_type
+                ),
+                "Possible fix: change the initializer to match the declared type or update the `mut` type declaration"
+                    .to_string(),
+            ],
             _ => vec![],
         }
     }
@@ -238,7 +251,6 @@ impl Error {
             .with_label(label);
 
         match self {
-            Error::MatchNotCovered(_) => {}
             Error::WrongReturn(error) => {
                 if let Some(return_type_range) = error.function_return_type_range.clone() {
                     diagnostic = diagnostic.with_label(
@@ -255,6 +267,12 @@ impl Error {
                         "return type declared as {} here",
                         error.return_type
                     )),
+                );
+            }
+            Error::InvalidMutInitialization(error) => {
+                diagnostic = diagnostic.with_label(
+                    Label::secondary((), error.declared_range.clone())
+                        .with_message(format!("mutable type declared as {} here", error.declared)),
                 );
             }
             _ => {}
@@ -292,7 +310,7 @@ impl PartialEq for Error {
             | (Self::NoField(l0), Self::NoField(r0))
             | (Self::SetPatternNotMatched(l0), Self::SetPatternNotMatched(r0))
             | (Self::WrongArgument(l0), Self::WrongArgument(r0))
-            | (Self::WrongInitialization(l0), Self::WrongInitialization(r0))
+            | (Self::InvalidMutInitialization(l0), Self::InvalidMutInitialization(r0))
             | (Self::WrongCondition(l0), Self::WrongCondition(r0))
             | (Self::CannotTupleAccess(l0), Self::CannotTupleAccess(r0))
             | (Self::CannotFieldAccess(l0), Self::CannotFieldAccess(r0))
@@ -482,11 +500,20 @@ pub struct WrongArgument {
 }
 
 #[derive(Debug, PartialEq, Eq, Display)]
-#[display("mut declared to contain {declared} but initialized with {given} that is {given_type}")]
-pub struct WrongInitialization {
+#[display(
+    "Mutable value declared as {declared} is initialized with {given} of incompatible type {given_type}"
+)]
+pub struct InvalidMutInitialization {
     pub declared: Type,
     pub given: Arc<str>,
     pub given_type: Type,
+    pub declared_range: Range<usize>,
+}
+
+impl InvalidMutInitialization {
+    pub fn short_message(&self) -> &'static str {
+        "Invalid mutable initialization"
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, Display)]
@@ -568,6 +595,32 @@ pub struct NotAFunction {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invalid_mut_initialization_has_diagnostic_details() {
+        let error = InvalidMutInitialization {
+            declared: Type::Int,
+            given: "true".into(),
+            given_type: Type::Bool,
+            declared_range: 10..13,
+        };
+
+        assert!(error.to_string().contains("Mutable value declared as int"));
+
+        let error = Error::from(error);
+        assert_eq!(error.short_message(), "Invalid mutable initialization");
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("initialized with true (bool) but declared as int")
+        );
+        assert_eq!(error.notes().len(), 2);
+
+        let diagnostic = error.diagnostic(20..24);
+        assert_eq!(diagnostic.message, "Invalid mutable initialization");
+        assert_eq!(diagnostic.labels.len(), 2);
+        assert_eq!(diagnostic.labels[1].range, 10..13);
+        assert_eq!(diagnostic.notes.len(), 2);
+    }
 
     #[test]
     fn invalid_binary_operation_has_long_display_and_short_diagnostic_message() {

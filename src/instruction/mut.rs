@@ -3,8 +3,9 @@ use super::{
 };
 use crate::{
     Interpreter,
-    errors::{ErrorWithRange, WrongInitialization},
+    errors::{ErrorWithRange, InvalidMutInitialization},
     instruction::{BaseInstruction, parsing_context::ParsingContext},
+    range_from_pest_span,
     variable::{self, ReturnType, Type},
 };
 use pest::iterators::Pair;
@@ -33,15 +34,17 @@ impl Mut {
             }
             .into();
         };
+        let declared_range = range_from_pest_span(&type_pair.as_span());
         let var_type = Type::from(type_pair);
         let instruction_return_type = rhs.return_type();
         if !instruction_return_type.matches(&var_type) {
             let range = rhs.range;
             let given = parsing_context.slice(range.clone()).into();
-            let error = WrongInitialization {
+            let error = InvalidMutInitialization {
                 declared: var_type.clone(),
                 given,
                 given_type: instruction_return_type,
+                declared_range,
             }
             .into();
             errors.push(ErrorWithRange { error, range });
