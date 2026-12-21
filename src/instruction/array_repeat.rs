@@ -1,5 +1,5 @@
 use super::{Instruction, InstructionWithRange};
-use crate::errors::{ErrorWithRange, WrongLengthType};
+use crate::errors::{ErrorWithRange, InvalidArrayLength};
 use crate::instruction::parsing_context::ParsingContext;
 use crate::instruction::{function::call::FunctionCall, tuple::Tuple};
 use crate::{
@@ -23,9 +23,10 @@ pub fn create_instruction(
             .instruction;
     let len = InstructionWithRange::new_expression(inner.next().unwrap(), parsing_context, errors);
     if !len.return_type().matches(&Type::Int) {
-        let range = len.range;
+        let range = len.range.clone();
         let ins = parsing_context.slice(range.clone()).into();
-        let error = WrongLengthType { ins }.into();
+        let given_type = len.return_type();
+        let error = InvalidArrayLength { ins, given_type }.into();
         errors.push(ErrorWithRange { error, range });
     }
 

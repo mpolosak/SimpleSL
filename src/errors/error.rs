@@ -138,7 +138,7 @@ pub enum Error {
     #[from]
     SetPatternNotMatched(SetPatternNotMatched),
     #[from]
-    WrongLengthType(WrongLengthType),
+    InvalidArrayLength(InvalidArrayLength),
     #[from]
     NotAFunction(NotAFunction),
     #[from]
@@ -159,6 +159,7 @@ impl Error {
             Error::WrongReturn(error) => error.short_message().to_string(),
             Error::InvalidBinaryOperation(error) => error.short_message().to_string(),
             Error::InvalidMutInitialization(error) => error.short_message().to_string(),
+            Error::InvalidArrayLength(error) => error.short_message().to_string(),
             _ => self.to_string(),
         }
     }
@@ -188,6 +189,10 @@ impl Error {
             Error::InvalidMutInitialization(error) => Some(format!(
                 "initialized with {} ({}) but declared as {}",
                 error.given, error.given_type, error.declared
+            )),
+            Error::InvalidArrayLength(error) => Some(format!(
+                "array length `{}` has type {}, expected int",
+                error.ins, error.given_type
             )),
             _ => None,
         }
@@ -234,6 +239,14 @@ impl Error {
                     error.declared, error.given_type
                 ),
                 "Possible fix: change the initializer to match the declared type or update the `mut` type declaration"
+                    .to_string(),
+            ],
+            Error::InvalidArrayLength(error) => vec![
+                format!(
+                    "Array repeat length expressions must have type int, but `{}` has type {}",
+                    error.ins, error.given_type
+                ),
+                "Possible fix: change the length expression to produce an int value"
                     .to_string(),
             ],
             _ => vec![],
@@ -575,9 +588,16 @@ pub struct IntegerOverflow {
 }
 
 #[derive(Debug, PartialEq, Eq, Display)]
-#[display("Cannot create array of length {ins}. Length must be int")]
-pub struct WrongLengthType {
+#[display("Cannot create array with length `{ins}` of type {given_type}; array length must be int")]
+pub struct InvalidArrayLength {
     pub ins: Arc<str>,
+    pub given_type: Type,
+}
+
+impl InvalidArrayLength {
+    pub fn short_message(&self) -> &'static str {
+        "Invalid array length"
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, Display)]
@@ -595,6 +615,29 @@ pub struct NotAFunction {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invalid_array_length_has_diagnostic_details() {
+        let error = InvalidArrayLength {
+            ins: "true".into(),
+            given_type: Type::Bool,
+        };
+
+        assert!(error.to_string().contains("array length"));
+
+        let error = Error::from(error);
+        assert_eq!(error.short_message(), "Invalid array length");
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("array length `true` has type bool, expected int")
+        );
+        assert_eq!(error.notes().len(), 2);
+
+        let diagnostic = error.diagnostic(20..24);
+        assert_eq!(diagnostic.message, "Invalid array length");
+        assert_eq!(diagnostic.labels.len(), 1);
+        assert_eq!(diagnostic.notes.len(), 2);
+    }
 
     #[test]
     fn invalid_mut_initialization_has_diagnostic_details() {
