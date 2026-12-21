@@ -173,6 +173,24 @@ impl Error {
                             .to_string(),
                     ]);
             }
+            Error::MissingReturn(error) => {
+                diagnostic = diagnostic
+                    .with_label(
+                        Label::primary((), range).with_message(format!(
+                            "function may exit without returning {}",
+                            error.return_type
+                        )),
+                    )
+                    .with_label(
+                        Label::secondary((), error.return_type_range.clone())
+                            .with_message(format!("return type declared as {} here", error.return_type)),
+                    )
+                    .with_notes(vec![
+                        "This function must return a value on every execution path".to_string(),
+                        "Possible fix: add a `return` statement at the end of the function or change the return type to include `#None`"
+                            .to_string(),
+                    ]);
+            }
             _ => {
                 diagnostic = diagnostic.with_label(Label::primary((), range));
             }
@@ -343,7 +361,7 @@ pub struct WrongReturn {
 
 #[derive(Debug, PartialEq, Eq, Display)]
 #[display("Function{} declared to return {return_type} may exit without returning any value\n\
-                add return statement at the end of the function or change return type of the function to include ()",
+                add return statement at the end of the function or change return type of the function to include #None",
                 function_name
                     .as_deref()
                     .map(|value| format!(" {value}"))
@@ -351,6 +369,7 @@ pub struct WrongReturn {
 pub struct MissingReturn {
     pub function_name: Option<Arc<str>>,
     pub return_type: Type,
+    pub return_type_range: Range<usize>,
 }
 
 #[derive(Debug, PartialEq, Eq, Display)]

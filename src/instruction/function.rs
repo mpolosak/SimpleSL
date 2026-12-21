@@ -10,6 +10,7 @@ use crate::{
         recreate_instructions,
     },
     interpreter::Interpreter,
+    range_from_pest_span,
     variable::{ReturnType, Type},
 };
 use pest::iterators::Pair;
@@ -38,12 +39,16 @@ impl Function {
         let mut inner = pair.into_inner();
         let params_pair = inner.next().unwrap();
         let params = Params(params_pair.into_inner().map(Param::from).collect());
-        let return_type = if matches!(inner.peek(), Some(pair)
+        let (return_type, return_type_range) = if matches!(inner.peek(), Some(pair)
             if pair.as_rule() == Rule::return_type_decl)
         {
-            Type::from(inner.next().unwrap().into_inner().next().unwrap())
+            let return_type_decl = inner.next().unwrap();
+            (
+                Type::from(return_type_decl.clone().into_inner().next().unwrap()),
+                range_from_pest_span(&return_type_decl.as_span()),
+            )
         } else {
-            Type::none()
+            (Type::none(), end..end)
         };
         let mut parsing_context = parsing_context.function_layer(
             LocalVariableMap::from(params.clone()),
@@ -63,8 +68,9 @@ impl Function {
                 .any(|var_type| var_type == Type::Never)
         {
             let error = MissingReturn {
-                function_name: None,
+                function_name: ident.clone(),
                 return_type: return_type.clone(),
+                return_type_range,
             }
             .into();
             let range = end..end;
