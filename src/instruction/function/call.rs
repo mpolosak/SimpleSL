@@ -1,16 +1,16 @@
 use crate::{
-    Error, Interpreter,
     errors::{
         CannotDetermineParams, ErrorWithRange, NotAFunction, WrongArgument, WrongNumberOfArguments,
     },
     function::{Function as VarFunc, Param, Params},
     instruction::{
-        BaseInstruction, Exec, ExecResult, Instruction, InstructionWithRange, Recreate,
         local_variable::LocalVariables, panic::Panic, parsing_context::ParsingContext,
-        tuple::Tuple,
+        tuple::Tuple, BaseInstruction, Exec, ExecResult, Instruction, InstructionWithRange,
+        Recreate,
     },
     range_from_2_ranges, range_from_pest_span,
     variable::{ReturnType, Type, Typed, Variable},
+    Error, Interpreter,
 };
 use pest::iterators::Pair;
 use simplesl_parser::Rule;

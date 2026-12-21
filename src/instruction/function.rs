@@ -4,10 +4,9 @@ use crate::{
     errors::{ErrorWithRange, MissingReturn},
     function::{Body, Function as VarFunc, Param, Params},
     instruction::{
-        BaseInstruction, Exec, ExecResult, Instruction, Recreate,
         local_variable::{FunctionInfo, LocalVariable, LocalVariableMap, LocalVariables},
         parsing_context::ParsingContext,
-        recreate_instructions,
+        recreate_instructions, BaseInstruction, Exec, ExecResult, Instruction, Recreate,
     },
     interpreter::Interpreter,
     range_from_pest_span,

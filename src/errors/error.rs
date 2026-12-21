@@ -152,8 +152,16 @@ pub enum Error {
 }
 
 impl Error {
+    fn short_message(&self) -> String {
+        match self {
+            Error::MatchNotCovered(_) => "Match not covered".to_string(),
+            Error::MissingReturn(_) => "Missing return".to_string(),
+            _ => self.to_string(),
+        }
+    }
+
     pub fn diagnostic(&self, range: Range<usize>) -> Diagnostic<()> {
-        let mut diagnostic = Diagnostic::error().with_message(self.to_string());
+        let mut diagnostic = Diagnostic::error().with_message(self.short_message());
 
         match self {
             Error::MatchNotCovered(error) => {
@@ -250,7 +258,7 @@ pub struct MatchNotCovered {
 
 impl fmt::Display for MatchNotCovered {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Match must cover all possible values")
+        write!(f, "Match must cover all possible values. ")
     }
 }
 
@@ -496,6 +504,24 @@ mod tests {
         };
 
         assert_eq!(error.to_string(), "f expected 2 arguments, but received 3");
+    }
+
+    #[test]
+    fn missing_return_has_long_display_and_short_diagnostic_message() {
+        let error = MissingReturn {
+            function_name: None,
+            return_type: Type::Int,
+            return_type_range: 10..13,
+        };
+
+        assert!(error
+            .to_string()
+            .contains("may exit without returning any value"));
+        assert!(error.to_string().contains("add return statement"));
+
+        let error = Error::from(error);
+        let diagnostic = error.diagnostic(20..20);
+        assert_eq!(diagnostic.message, "Missing return");
     }
 
     #[test]
