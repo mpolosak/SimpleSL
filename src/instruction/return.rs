@@ -1,10 +1,10 @@
-use super::{ExecStop, Instruction, local_variable::LocalVariables};
+use super::{local_variable::LocalVariables, ExecStop, Instruction};
 use crate::{
-    Error,
     errors::{ErrorWithRange, WrongReturn},
-    instruction::{BaseInstruction, Exec, Recreate, panic::Panic, parsing_context::ParsingContext},
+    instruction::{panic::Panic, parsing_context::ParsingContext, BaseInstruction, Exec, Recreate},
     range_from_pest_span,
     variable::{ReturnType, Type, Variable},
+    Error,
 };
 use pest::iterators::Pair;
 use simplesl_parser::Rule;
@@ -36,6 +36,7 @@ impl Return {
                 function_name: function.name(),
                 function_return_type: function.return_type().clone(),
                 returned,
+                function_return_type_range: function.return_type_range(),
             }
             .into();
             let span = range_from_pest_span(&span);

@@ -51,7 +51,11 @@ impl Function {
         };
         let mut parsing_context = parsing_context.function_layer(
             LocalVariableMap::from(params.clone()),
-            FunctionInfo::new(ident.clone(), return_type.clone()),
+            FunctionInfo::new(
+                ident.clone(),
+                return_type.clone(),
+                (return_type != Type::none()).then_some(return_type_range.clone()),
+            ),
         );
         if let Some(ident) = &ident {
             parsing_context.local_variables.insert(
@@ -109,7 +113,7 @@ impl Recreate for Function {
     fn recreate(&self, local_variables: &mut LocalVariables) -> Instruction {
         let mut local_variables = local_variables.function_layer(
             self.params.clone().into(),
-            FunctionInfo::new(None, self.return_type.clone()),
+            FunctionInfo::new(None, self.return_type.clone(), None),
         );
         if let Some(ident) = &self.ident {
             local_variables.insert(

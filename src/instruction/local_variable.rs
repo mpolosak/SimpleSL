@@ -1,11 +1,12 @@
 use crate::{
-    self as simplesl, Interpreter,
+    self as simplesl,
     function::{Param, Params},
     variable::{Type, Typed},
+    Interpreter,
 };
 use derive_more::From;
 use simplesl_macros::var_type;
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashMap, ops::Range, sync::Arc};
 
 pub type LocalVariableMap = HashMap<Arc<str>, LocalVariable>;
 pub struct LocalVariables<'a> {
@@ -117,11 +118,20 @@ impl Typed for LocalVariable {
 pub struct FunctionInfo {
     name: Option<Arc<str>>,
     return_type: Type,
+    return_type_range: Option<Range<usize>>,
 }
 
 impl FunctionInfo {
-    pub fn new(name: Option<Arc<str>>, return_type: Type) -> Self {
-        Self { name, return_type }
+    pub fn new(
+        name: Option<Arc<str>>,
+        return_type: Type,
+        return_type_range: Option<Range<usize>>,
+    ) -> Self {
+        Self {
+            name,
+            return_type,
+            return_type_range,
+        }
     }
 
     pub fn name(&self) -> Option<Arc<str>> {
@@ -130,5 +140,9 @@ impl FunctionInfo {
 
     pub fn return_type(&self) -> &Type {
         &self.return_type
+    }
+
+    pub fn return_type_range(&self) -> Option<Range<usize>> {
+        self.return_type_range.clone()
     }
 }

@@ -156,6 +156,7 @@ impl Error {
         match self {
             Error::MatchNotCovered(_) => "Match not covered".to_string(),
             Error::MissingReturn(_) => "Missing return".to_string(),
+            Error::WrongReturn(error) => error.short_message().to_string(),
             _ => self.to_string(),
         }
     }
@@ -180,6 +181,31 @@ impl Error {
                         "Possible fix: add an else (`=>`) arm or add patterns covering the listed types"
                             .to_string(),
                     ]);
+            }
+            Error::WrongReturn(error) => {
+                diagnostic =
+                    diagnostic.with_label(Label::primary((), range).with_message(format!(
+                        "returned {} but function expects {}",
+                        error.returned, error.function_return_type
+                    )));
+
+                if let Some(return_type_range) = error.function_return_type_range.clone() {
+                    diagnostic = diagnostic.with_label(
+                        Label::secondary((), return_type_range).with_message(format!(
+                            "function return type declared as {} here",
+                            error.function_return_type
+                        )),
+                    );
+                }
+
+                diagnostic = diagnostic.with_notes(vec![
+                    format!(
+                        "The return expression has type {}, but the function was declared to return {}",
+                        error.returned, error.function_return_type
+                    ),
+                    "Possible fix: return a value matching the declared return type or update the return type declaration"
+                        .to_string(),
+                ]);
             }
             Error::MissingReturn(error) => {
                 diagnostic = diagnostic
@@ -365,6 +391,13 @@ pub struct WrongReturn {
     pub function_name: Option<Arc<str>>,
     pub function_return_type: Type,
     pub returned: Type,
+    pub function_return_type_range: Option<Range<usize>>,
+}
+
+impl WrongReturn {
+    pub fn short_message(&self) -> &'static str {
+        "Wrong return type"
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, Display)]
@@ -504,6 +537,27 @@ mod tests {
         };
 
         assert_eq!(error.to_string(), "f expected 2 arguments, but received 3");
+    }
+
+    #[test]
+    fn wrong_return_has_long_display_and_short_diagnostic_message() {
+        let error = WrongReturn {
+            function_name: None,
+            function_return_type: Type::Int,
+            returned: Type::String,
+            function_return_type_range: Some(10..13),
+        };
+
+        assert!(error.to_string().contains("declared to return int"));
+
+        let error = Error::from(error);
+        assert_eq!(error.short_message(), "Wrong return type");
+
+        let diagnostic = error.diagnostic(20..33);
+        assert_eq!(diagnostic.message, "Wrong return type");
+        assert_eq!(diagnostic.labels.len(), 2);
+        assert_eq!(diagnostic.labels[1].range, 10..13);
+        assert_eq!(diagnostic.notes.len(), 2);
     }
 
     #[test]
