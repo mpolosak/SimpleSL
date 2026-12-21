@@ -198,6 +198,44 @@ impl Error {
         }
     }
 
+    pub fn labels(&self, range: Range<usize>) -> Vec<Label<()>> {
+        let primary = match self.primary_label() {
+            Some(message) => Label::primary((), range.clone()).with_message(message),
+            None => Label::primary((), range),
+        };
+        let mut labels = vec![primary];
+
+        match self {
+            Error::WrongReturn(error) => {
+                if let Some(return_type_range) = error.function_return_type_range.clone() {
+                    labels.push(
+                        Label::secondary((), return_type_range).with_message(format!(
+                            "function return type declared as {} here",
+                            error.function_return_type
+                        )),
+                    );
+                }
+            }
+            Error::MissingReturn(error) => {
+                labels.push(
+                    Label::secondary((), error.return_type_range.clone()).with_message(format!(
+                        "return type declared as {} here",
+                        error.return_type
+                    )),
+                );
+            }
+            Error::InvalidMutInitialization(error) => {
+                labels.push(
+                    Label::secondary((), error.declared_range.clone())
+                        .with_message(format!("mutable type declared as {} here", error.declared)),
+                );
+            }
+            _ => {}
+        }
+
+        labels
+    }
+
     pub fn notes(&self) -> Vec<String> {
         match self {
             Error::MatchNotCovered(error) => {
@@ -254,42 +292,9 @@ impl Error {
     }
 
     pub fn diagnostic(&self, range: Range<usize>) -> Diagnostic<()> {
-        let label = if let Some(message) = self.primary_label() {
-            Label::primary((), range.clone()).with_message(message)
-        } else {
-            Label::primary((), range)
-        };
         let mut diagnostic = Diagnostic::error()
             .with_message(self.short_message())
-            .with_label(label);
-
-        match self {
-            Error::WrongReturn(error) => {
-                if let Some(return_type_range) = error.function_return_type_range.clone() {
-                    diagnostic = diagnostic.with_label(
-                        Label::secondary((), return_type_range).with_message(format!(
-                            "function return type declared as {} here",
-                            error.function_return_type
-                        )),
-                    );
-                }
-            }
-            Error::MissingReturn(error) => {
-                diagnostic = diagnostic.with_label(
-                    Label::secondary((), error.return_type_range.clone()).with_message(format!(
-                        "return type declared as {} here",
-                        error.return_type
-                    )),
-                );
-            }
-            Error::InvalidMutInitialization(error) => {
-                diagnostic = diagnostic.with_label(
-                    Label::secondary((), error.declared_range.clone())
-                        .with_message(format!("mutable type declared as {} here", error.declared)),
-                );
-            }
-            _ => {}
-        }
+            .with_labels(self.labels(range));
 
         let notes = self.notes();
         if !notes.is_empty() {
@@ -722,6 +727,7 @@ mod tests {
             Some("returned string but function expects int")
         );
         assert_eq!(error.notes().len(), 2);
+        assert_eq!(error.labels(20..33).len(), 2);
 
         let diagnostic = error.diagnostic(20..33);
         assert_eq!(diagnostic.message, "Wrong return type");
