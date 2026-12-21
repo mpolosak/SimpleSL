@@ -266,7 +266,7 @@ impl fmt::Display for IncorrectUnaryOperatorOperand {
         } else {
             write!(
                 f,
-                "Cannot {} {}. Operand need to be {} but {} wh#[derive(Debug, PartialEq, Eq, Display)]ich is {} was given",
+                "Cannot {} {}. Operand need to be {} but {} which is {} was given",
                 self.ins, self.op, self.expected, self.ins, self.given
             )
         }
