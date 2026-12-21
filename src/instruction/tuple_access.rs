@@ -1,6 +1,6 @@
 use super::{Instruction, InstructionWithRange};
 use crate::{
-    errors::{CannotTupleAccess, ErrorWithRange, TupleIndexTooBig},
+    errors::{CannotTupleAccess, ErrorWithRange, InvalidTupleIndex},
     instruction::{
         function::call::FunctionCall, panic::Panic, parsing_context::ParsingContext, tuple::Tuple,
     },
@@ -29,6 +29,7 @@ pub fn create_instruction(
 
     let pair = op.into_inner().next().unwrap();
     let span = pair.as_span();
+    let index_range = range_from_pest_span(&span);
     let index = match parse_int(pair) {
         Ok(index) => index as usize,
         Err(error) => {
@@ -39,10 +40,21 @@ pub fn create_instruction(
     };
 
     let return_type = var_type.tuple_element_at(index).unwrap_or_else(|| {
-        let range = tuple.range;
-        let ins = parsing_context.slice(range.clone()).into();
-        let error = TupleIndexTooBig { index, ins, len }.into();
-        errors.push(ErrorWithRange { error, range });
+        let tuple_range = tuple.range;
+        let ins = parsing_context.slice(tuple_range.clone()).into();
+        let error = InvalidTupleIndex {
+            index,
+            ins,
+            len,
+            tuple_type: var_type.clone(),
+            index_range: index_range.clone(),
+            tuple_range: tuple_range.clone(),
+        }
+        .into();
+        errors.push(ErrorWithRange {
+            error,
+            range: index_range,
+        });
         Type::Never
     });
 

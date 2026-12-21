@@ -96,7 +96,7 @@ pub enum Error {
     #[from]
     WrongNumberOfArguments(WrongNumberOfArguments),
     #[from]
-    TupleIndexTooBig(TupleIndexTooBig),
+    InvalidTupleIndex(InvalidTupleIndex),
     #[from]
     CannotBeParsed(CannotBeParsed),
     #[from]
@@ -162,6 +162,7 @@ impl Error {
             Error::InvalidArrayLength(error) => error.short_message().to_string(),
             Error::InvalidUnaryOperation(error) => error.short_message().to_string(),
             Error::UnknownFunctionParameters(error) => error.short_message().to_string(),
+            Error::InvalidTupleIndex(error) => error.short_message().to_string(),
             _ => self.to_string(),
         }
     }
@@ -204,6 +205,10 @@ impl Error {
                 "parameters of function `{}` cannot be determined from type {}",
                 error.ident, error.function_type
             )),
+            Error::InvalidTupleIndex(error) => Some(format!(
+                "tuple index {} is out of bounds",
+                error.index
+            )),
             _ => None,
         }
     }
@@ -238,6 +243,14 @@ impl Error {
                 labels.push(
                     Label::secondary((), error.declared_range.clone())
                         .with_message(format!("mutable type declared as {} here", error.declared)),
+                );
+            }
+            Error::InvalidTupleIndex(error) => {
+                labels.push(
+                    Label::secondary((), error.tuple_range.clone()).with_message(format!(
+                        "tuple `{}` has type {} and length {}",
+                        error.ins, error.tuple_type, error.len
+                    )),
                 );
             }
             _ => {}
@@ -310,6 +323,18 @@ impl Error {
                     "The type of function `{}` is {}, and its overload parameter types cannot be combined unambiguously",
                     error.ident, error.function_type
                 ),
+                "Possible fix: use an explicit function type or split the call into unambiguous branches".to_string(),
+            ],
+            Error::InvalidTupleIndex(error) => vec![
+                format!(
+                    "Tuple `{}` has type {} and valid indices from 0 to {}, but index {} was used",
+                    error.ins,
+                    error.tuple_type,
+                    error.len.saturating_sub(1),
+                    error.index
+                ),
+                "Possible fix: use an index within the tuple length or change the tuple value"
+                    .to_string(),
             ],
             _ => vec![],
         }
@@ -344,7 +369,7 @@ impl PartialEq for Error {
             | (Self::SelfContradictoryPattern(l0), Self::SelfContradictoryPattern(r0))
             | (Self::WrongType(l0), Self::WrongType(r0))
             | (Self::WrongNumberOfArguments(l0), Self::WrongNumberOfArguments(r0))
-            | (Self::TupleIndexTooBig(l0), Self::TupleIndexTooBig(r0))
+            | (Self::InvalidTupleIndex(l0), Self::InvalidTupleIndex(r0))
             | (Self::InvalidUnaryOperation(l0), Self::InvalidUnaryOperation(r0))
             | (Self::InvalidBinaryOperation(l0), Self::InvalidBinaryOperation(r0))
             | (Self::WrongReturn(l0), Self::WrongReturn(r0))
@@ -440,11 +465,22 @@ impl fmt::Display for WrongNumberOfArguments {
 }
 
 #[derive(Debug, PartialEq, Eq, Display)]
-#[display("Cannot get element {index} of tuple {ins}. Tuple has len of {len}")]
-pub struct TupleIndexTooBig {
+#[display(
+    "Cannot access tuple element {index} on `{ins}`: tuple type {tuple_type} has length {len}"
+)]
+pub struct InvalidTupleIndex {
     pub index: usize,
     pub ins: Arc<str>,
     pub len: usize,
+    pub tuple_type: Type,
+    pub index_range: Range<usize>,
+    pub tuple_range: Range<usize>,
+}
+
+impl InvalidTupleIndex {
+    pub fn short_message(&self) -> &'static str {
+        "Tuple index out of bounds"
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -661,6 +697,34 @@ mod tests {
     use simplesl_macros::var_type;
 
     #[test]
+    fn invalid_tuple_index_has_diagnostic_details() {
+        let error = InvalidTupleIndex {
+            index: 2,
+            ins: "(1, 2)".into(),
+            len: 2,
+            tuple_type: var_type!(int, int),
+            index_range: 10..11,
+            tuple_range: 0..7,
+        };
+
+        assert!(error.to_string().contains("Cannot access tuple element 2"));
+
+        let error = Error::from(error);
+        assert_eq!(error.short_message(), "Tuple index out of bounds");
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("tuple index 2 is out of bounds")
+        );
+        assert_eq!(error.notes().len(), 2);
+
+        let diagnostic = error.diagnostic(10..11);
+        assert_eq!(diagnostic.message, "Tuple index out of bounds");
+        assert_eq!(diagnostic.labels.len(), 2);
+        assert_eq!(diagnostic.labels[1].range, 0..7);
+        assert_eq!(diagnostic.notes.len(), 2);
+    }
+
+    #[test]
     fn unknown_function_parameters_has_diagnostic_details() {
         let function_type = var_type!((int) -> int | (int | float, float | string) -> #None);
         let error = UnknownFunctionParameters {
@@ -676,12 +740,12 @@ mod tests {
 
         let error = Error::from(error);
         assert_eq!(error.short_message(), "Unknown function parameters");
-        assert_eq!(error.notes().len(), 1);
+        assert_eq!(error.notes().len(), 2);
 
         let diagnostic = error.diagnostic(20..21);
         assert_eq!(diagnostic.message, "Unknown function parameters");
         assert_eq!(diagnostic.labels.len(), 1);
-        assert_eq!(diagnostic.notes.len(), 1);
+        assert_eq!(diagnostic.notes.len(), 2);
     }
 
     #[test]
