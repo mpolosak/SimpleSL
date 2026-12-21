@@ -1,4 +1,4 @@
-use crate::{BinOperator, Source, function::Param, unary_operator::UnaryOperator, variable::Type};
+use crate::{function::Param, unary_operator::UnaryOperator, variable::Type, BinOperator, Source};
 use codespan_reporting::{
     diagnostic::{Diagnostic, Label},
     files::{Error as FilesError, SimpleFile},
@@ -53,9 +53,7 @@ impl ErrorWithRange {
             return error.report();
         }
 
-        let diagnostic = Diagnostic::error()
-            .with_message(self.error.to_string())
-            .with_label(Label::primary((), self.range.clone()));
+        let diagnostic = self.error.diagnostic(self.range.clone());
 
         let writer = StandardStream::stderr(ColorChoice::Auto);
         let config = codespan_reporting::term::Config::default();
@@ -111,8 +109,8 @@ pub enum Error {
     CannotIndexWith(CannotIndexWith),
     #[from]
     CannotSlice(CannotSlice),
-    #[display("Match must cover all possible values")]
-    MatchNotCovered,
+    #[from]
+    MatchNotCovered(MatchNotCovered),
     #[from]
     IO(std::io::Error),
     #[from]
@@ -153,6 +151,37 @@ pub enum Error {
     ErrorsWithSource(ErrorsWithSource),
 }
 
+impl Error {
+    pub fn diagnostic(&self, range: Range<usize>) -> Diagnostic<()> {
+        let mut diagnostic = Diagnostic::error().with_message(self.to_string());
+
+        match self {
+            Error::MatchNotCovered(error) => {
+                let uncovered = if error.uncovered_types.is_empty() {
+                    error.checked_type.to_string()
+                } else {
+                    join(error.uncovered_types.iter(), ", ")
+                };
+                diagnostic = diagnostic
+                    .with_label(
+                        Label::primary((), range)
+                            .with_message(format!("missing coverage for {uncovered}")),
+                    )
+                    .with_notes(vec![
+                        format!("Uncovered types: {uncovered}"),
+                        "Possible fix: add an else (`=>`) arm or add patterns covering the listed types"
+                            .to_string(),
+                    ]);
+            }
+            _ => {
+                diagnostic = diagnostic.with_label(Label::primary((), range));
+            }
+        }
+
+        diagnostic
+    }
+}
+
 impl PartialEq for Error {
     fn eq(&self, other: &Self) -> bool {
         match_any! { (self, other),
@@ -181,6 +210,7 @@ impl PartialEq for Error {
             | (Self::CannotTupleAccess(l0), Self::CannotTupleAccess(r0))
             | (Self::CannotFieldAccess(l0), Self::CannotFieldAccess(r0))
             | (Self::CannotSlice(l0), Self::CannotSlice(r0))
+            | (Self::MatchNotCovered(l0), Self::MatchNotCovered(r0))
             | (Self::ErrorsWithSource(l0), Self::ErrorsWithSource(r0))
                 => l0 == r0,
             (Self::IO(l0), Self::IO(r0))
@@ -193,6 +223,18 @@ impl PartialEq for Error {
 }
 
 impl std::error::Error for Error {}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct MatchNotCovered {
+    pub checked_type: Type,
+    pub uncovered_types: Vec<Type>,
+}
+
+impl fmt::Display for MatchNotCovered {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Match must cover all possible values")
+    }
+}
 
 #[derive(Debug, PartialEq, Eq, Display)]
 #[display("Cannot determine params of function {ident}")]

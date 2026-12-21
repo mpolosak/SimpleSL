@@ -1,16 +1,16 @@
-use super::{Exec, ExecResult, Instruction, Recreate, local_variable::LocalVariables};
+use super::{local_variable::LocalVariables, Exec, ExecResult, Instruction, Recreate};
 use crate::{
-    Error,
     errors::{ErrorWithRange, SetPatternNotMatched, WrongType},
     instruction::{
-        BaseInstruction,
         function::Function,
         parsing_context::ParsingContext,
-        pattern::{Pattern, destruct_pattern::DestructPattern},
+        pattern::{destruct_pattern::DestructPattern, Pattern},
+        BaseInstruction,
     },
     interpreter::Interpreter,
     range_from_pest_span,
     variable::{ReturnType, Type},
+    Error,
 };
 use pest::iterators::Pair;
 use simplesl_parser::Rule;
@@ -264,10 +264,11 @@ impl ReturnType for ConditionSet {
 #[cfg(test)]
 mod tests {
     use crate::{
-        self as simplesl, Code, Error, Interpreter,
+        self as simplesl,
         errors::{SelfContradictoryPattern, SetPatternNotMatched, WrongCondition, WrongType},
         test::parse_unwrap_first_error,
         variable::{Array, Type, Variable},
+        Code, Error, Interpreter,
     };
     use simplesl_macros::var_type;
 
@@ -435,10 +436,10 @@ mod tests {
 
     #[test]
     fn array_pattern_in_match_checks_length() {
-        assert_eq!(
+        assert!(matches!(
             parse_unwrap_first_error("match [2] { [item] => item, }"),
-            Error::MatchNotCovered
-        );
+            Error::MatchNotCovered(_)
+        ));
         assert_eq!(
             parse_and_exec(
                 "match [2] {
@@ -551,10 +552,10 @@ mod tests {
 
     #[test]
     fn guarded_match_arm_does_not_cover_type() {
-        assert_eq!(
+        assert!(matches!(
             parse_unwrap_first_error("match 1 { value: int if true => value, }"),
-            Error::MatchNotCovered
-        );
+            Error::MatchNotCovered(_)
+        ));
     }
 
     #[test]

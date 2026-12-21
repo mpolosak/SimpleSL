@@ -58,5 +58,9 @@ fn tagged_match_requires_coverage_of_known_variants() {
     )
     .unwrap_err();
 
-    assert_eq!(errors.errors[0].error, Error::MatchNotCovered);
+    assert!(matches!(
+        &errors.errors[0].error,
+        Error::MatchNotCovered(error)
+            if error.uncovered_types.iter().any(|type_| type_.to_string() == "#Err(string)")
+    ));
 }

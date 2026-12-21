@@ -1,10 +1,9 @@
 use super::match_arm::MatchArm;
 use crate::{
-    Error,
-    errors::ErrorWithRange,
+    errors::{ErrorWithRange, MatchNotCovered},
     instruction::{
-        BaseInstruction, Exec, ExecResult, Instruction, Recreate, local_variable::LocalVariables,
-        parsing_context::ParsingContext,
+        local_variable::LocalVariables, parsing_context::ParsingContext, BaseInstruction, Exec,
+        ExecResult, Instruction, Recreate,
     },
     interpreter::Interpreter,
     range_from_pest_span,
@@ -25,30 +24,44 @@ impl Match {
         parsing_context: &mut ParsingContext,
         errors: &mut Vec<ErrorWithRange>,
     ) -> Instruction {
-        let span = pair.as_span();
         let mut inner = pair.into_inner();
         let pair = inner.next().unwrap();
+        let span = pair.as_span();
         let expression = Instruction::new(pair, parsing_context, errors);
         let var_type = expression.return_type();
         let arms = inner
             .map(|pair| MatchArm::new(pair, parsing_context, &var_type, errors))
             .collect::<Box<[MatchArm]>>();
         let result = Self { expression, arms };
-        if !result.is_covering_type(&var_type) {
-            let error = Error::MatchNotCovered;
+        let uncovered_types = result.uncovered_types(&var_type);
+        if !uncovered_types.is_empty() {
+            let error = MatchNotCovered {
+                checked_type: var_type.clone(),
+                uncovered_types,
+            }
+            .into();
             let span = range_from_pest_span(&span);
             errors.push(ErrorWithRange { error, range: span });
         }
         result.into()
     }
 
-    fn is_covering_type(&self, checked_type: &Type) -> bool {
+    fn uncovered_types(&self, checked_type: &Type) -> Vec<Type> {
         if let Type::Multi(types) = checked_type {
-            return types.iter().all(|var_type| self.is_covering_type(var_type));
+            return types
+                .iter()
+                .flat_map(|var_type| self.uncovered_types(var_type))
+                .collect();
         }
-        self.arms
+        if self
+            .arms
             .iter()
             .any(|arm| arm.is_covering_type(checked_type))
+        {
+            Vec::new()
+        } else {
+            vec![checked_type.clone()]
+        }
     }
 }
 
