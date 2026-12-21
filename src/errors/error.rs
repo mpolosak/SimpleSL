@@ -161,6 +161,28 @@ impl Error {
         }
     }
 
+    pub fn primary_label(&self) -> Option<String> {
+        match self {
+            Error::MatchNotCovered(error) => {
+                let uncovered = if error.uncovered_types.is_empty() {
+                    error.checked_type.to_string()
+                } else {
+                    join(error.uncovered_types.iter(), ", ")
+                };
+                Some(format!("missing coverage for {uncovered}"))
+            }
+            Error::WrongReturn(error) => Some(format!(
+                "returned {} but function expects {}",
+                error.returned, error.function_return_type
+            )),
+            Error::MissingReturn(error) => Some(format!(
+                "function may exit without returning {}",
+                error.return_type
+            )),
+            _ => None,
+        }
+    }
+
     pub fn notes(&self) -> Vec<String> {
         match self {
             Error::MatchNotCovered(error) => {
@@ -193,27 +215,16 @@ impl Error {
     }
 
     pub fn diagnostic(&self, range: Range<usize>) -> Diagnostic<()> {
-        let mut diagnostic = Diagnostic::error().with_message(self.short_message());
+        let label = if let Some(message) = self.primary_label() {
+            Label::primary((), range.clone()).with_message(message)
+        } else {
+            Label::primary((), range)
+        };
+        let mut diagnostic = Diagnostic::error().with_message(self.short_message()).with_label(label);
 
         match self {
-            Error::MatchNotCovered(error) => {
-                let uncovered = if error.uncovered_types.is_empty() {
-                    error.checked_type.to_string()
-                } else {
-                    join(error.uncovered_types.iter(), ", ")
-                };
-                diagnostic = diagnostic.with_label(
-                    Label::primary((), range)
-                        .with_message(format!("missing coverage for {uncovered}")),
-                );
-            }
+            Error::MatchNotCovered(_) => {}
             Error::WrongReturn(error) => {
-                diagnostic =
-                    diagnostic.with_label(Label::primary((), range).with_message(format!(
-                        "returned {} but function expects {}",
-                        error.returned, error.function_return_type
-                    )));
-
                 if let Some(return_type_range) = error.function_return_type_range.clone() {
                     diagnostic = diagnostic.with_label(
                         Label::secondary((), return_type_range).with_message(format!(
@@ -224,19 +235,14 @@ impl Error {
                 }
             }
             Error::MissingReturn(error) => {
-                diagnostic = diagnostic
-                    .with_label(Label::primary((), range).with_message(format!(
-                        "function may exit without returning {}",
+                diagnostic = diagnostic.with_label(
+                    Label::secondary((), error.return_type_range.clone()).with_message(format!(
+                        "return type declared as {} here",
                         error.return_type
-                    )))
-                    .with_label(
-                        Label::secondary((), error.return_type_range.clone()).with_message(
-                            format!("return type declared as {} here", error.return_type),
-                        ),
-                    );
+                    )),
+                );
             }
             _ => {
-                diagnostic = diagnostic.with_label(Label::primary((), range));
             }
         }
 
@@ -567,6 +573,10 @@ mod tests {
 
         let error = Error::from(error);
         assert_eq!(error.short_message(), "Wrong return type");
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("returned string but function expects int")
+        );
         assert_eq!(error.notes().len(), 2);
 
         let diagnostic = error.diagnostic(20..33);
@@ -590,6 +600,12 @@ mod tests {
         assert!(error.to_string().contains("add return statement"));
 
         let error = Error::from(error);
+        assert_eq!(error.short_message(), "Missing return");
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("function may exit without returning int")
+        );
+
         let diagnostic = error.diagnostic(20..20);
         assert_eq!(diagnostic.message, "Missing return");
     }
