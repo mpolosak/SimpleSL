@@ -1,5 +1,5 @@
 use crate::{
-    errors::{ErrorWithRange, WrongCondition},
+    errors::{ErrorWithRange, InvalidCondition},
     instruction::{
         Exec, ExecResult, ExecStop, Instruction, Recreate,
         control_flow::match_pattern::MatchPattern, local_variable::LocalVariables,
@@ -134,7 +134,7 @@ fn create_guard(
             let return_type = condition.return_type();
             if return_type != Type::Bool {
                 let span = range_from_pest_span(&span);
-                let error = WrongCondition {
+                let error = InvalidCondition {
                     ins: condition_str,
                     var_type: return_type,
                 }

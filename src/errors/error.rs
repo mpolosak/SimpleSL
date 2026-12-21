@@ -144,7 +144,7 @@ pub enum Error {
     #[from]
     WrongArgument(WrongArgument),
     #[from]
-    WrongCondition(WrongCondition),
+    InvalidCondition(InvalidCondition),
     #[from]
     InvalidMutInitialization(InvalidMutInitialization),
     #[from]
@@ -163,6 +163,7 @@ impl Error {
             Error::InvalidUnaryOperation(error) => error.short_message().to_string(),
             Error::UnknownFunctionParameters(error) => error.short_message().to_string(),
             Error::InvalidTupleIndex(error) => error.short_message().to_string(),
+            Error::InvalidCondition(error) => error.short_message().to_string(),
             _ => self.to_string(),
         }
     }
@@ -205,9 +206,12 @@ impl Error {
                 "parameters of function `{}` cannot be determined from type {}",
                 error.ident, error.function_type
             )),
-            Error::InvalidTupleIndex(error) => Some(format!(
-                "tuple index {} is out of bounds",
-                error.index
+            Error::InvalidTupleIndex(error) => {
+                Some(format!("tuple index {} is out of bounds", error.index))
+            }
+            Error::InvalidCondition(error) => Some(format!(
+                "condition `{}` has type {}; expected bool",
+                error.ins, error.var_type
             )),
             _ => None,
         }
@@ -336,6 +340,14 @@ impl Error {
                 "Possible fix: use an index within the tuple length or change the tuple value"
                     .to_string(),
             ],
+            Error::InvalidCondition(error) => vec![
+                format!(
+                    "Condition `{}` has type {}, but control-flow conditions must have type bool",
+                    error.ins, error.var_type
+                ),
+                "Possible fix: replace it with a boolean expression or compare its value to produce bool"
+                    .to_string(),
+            ],
             _ => vec![],
         }
     }
@@ -378,7 +390,7 @@ impl PartialEq for Error {
             | (Self::SetPatternNotMatched(l0), Self::SetPatternNotMatched(r0))
             | (Self::WrongArgument(l0), Self::WrongArgument(r0))
             | (Self::InvalidMutInitialization(l0), Self::InvalidMutInitialization(r0))
-            | (Self::WrongCondition(l0), Self::WrongCondition(r0))
+            | (Self::InvalidCondition(l0), Self::InvalidCondition(r0))
             | (Self::CannotTupleAccess(l0), Self::CannotTupleAccess(r0))
             | (Self::CannotFieldAccess(l0), Self::CannotFieldAccess(r0))
             | (Self::CannotSlice(l0), Self::CannotSlice(r0))
@@ -608,10 +620,16 @@ impl InvalidMutInitialization {
 }
 
 #[derive(Debug, PartialEq, Eq, Display)]
-#[display("Condition must be bool but {ins} which is {var_type} was given")]
-pub struct WrongCondition {
+#[display("Condition `{ins}` has type {var_type}; control-flow conditions must be bool")]
+pub struct InvalidCondition {
     pub ins: Arc<str>,
     pub var_type: Type,
+}
+
+impl InvalidCondition {
+    pub fn short_message(&self) -> &'static str {
+        "Invalid condition type"
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, Display)]
@@ -695,6 +713,33 @@ mod tests {
     use super::*;
     use crate as simplesl;
     use simplesl_macros::var_type;
+
+    #[test]
+    fn invalid_condition_has_diagnostic_details() {
+        let error = InvalidCondition {
+            ins: "value".into(),
+            var_type: Type::Int,
+        };
+
+        assert!(
+            error
+                .to_string()
+                .contains("control-flow conditions must be bool")
+        );
+
+        let error = Error::from(error);
+        assert_eq!(error.short_message(), "Invalid condition type");
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("condition `value` has type int; expected bool")
+        );
+        assert_eq!(error.notes().len(), 2);
+
+        let diagnostic = error.diagnostic(20..25);
+        assert_eq!(diagnostic.message, "Invalid condition type");
+        assert_eq!(diagnostic.labels.len(), 1);
+        assert_eq!(diagnostic.notes.len(), 2);
+    }
 
     #[test]
     fn invalid_tuple_index_has_diagnostic_details() {

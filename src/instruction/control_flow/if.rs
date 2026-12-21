@@ -1,5 +1,5 @@
 use crate::{
-    errors::{ErrorWithRange, WrongCondition},
+    errors::{ErrorWithRange, InvalidCondition},
     instruction::{
         BaseInstruction, Exec, ExecResult, Instruction, Recreate, local_variable::LocalVariables,
         parsing_context::ParsingContext, recreate_instructions, set::ConditionSet,
@@ -40,7 +40,7 @@ impl If {
                     let return_type = condition.return_type();
                     if return_type != Type::Bool {
                         let span = range_from_pest_span(&span);
-                        let error = WrongCondition {
+                        let error = InvalidCondition {
                             ins: condition_str,
                             var_type: return_type,
                         }

@@ -1,16 +1,16 @@
-use super::{local_variable::LocalVariables, Exec, ExecResult, Instruction, Recreate};
+use super::{Exec, ExecResult, Instruction, Recreate, local_variable::LocalVariables};
 use crate::{
+    Error,
     errors::{ErrorWithRange, SetPatternNotMatched, WrongType},
     instruction::{
+        BaseInstruction,
         function::Function,
         parsing_context::ParsingContext,
-        pattern::{destruct_pattern::DestructPattern, Pattern},
-        BaseInstruction,
+        pattern::{Pattern, destruct_pattern::DestructPattern},
     },
     interpreter::Interpreter,
     range_from_pest_span,
     variable::{ReturnType, Type},
-    Error,
 };
 use pest::iterators::Pair;
 use simplesl_parser::Rule;
@@ -264,11 +264,10 @@ impl ReturnType for ConditionSet {
 #[cfg(test)]
 mod tests {
     use crate::{
-        self as simplesl,
-        errors::{SelfContradictoryPattern, SetPatternNotMatched, WrongCondition, WrongType},
+        self as simplesl, Code, Error, Interpreter,
+        errors::{InvalidCondition, SelfContradictoryPattern, SetPatternNotMatched, WrongType},
         test::parse_unwrap_first_error,
         variable::{Array, Type, Variable},
-        Code, Error, Interpreter,
     };
     use simplesl_macros::var_type;
 
@@ -562,7 +561,7 @@ mod tests {
     fn match_guard_must_be_boolean() {
         assert_eq!(
             parse_unwrap_first_error("match 1 { value: int if value => value, => 0, }"),
-            WrongCondition {
+            InvalidCondition {
                 ins: "value".into(),
                 var_type: Type::Int
             }
