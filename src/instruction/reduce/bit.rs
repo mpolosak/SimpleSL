@@ -1,6 +1,6 @@
 use crate::{
     self as simplesl,
-    errors::{ErrorWithRange, IncorrectUnaryOperatorOperand},
+    errors::{ErrorWithRange, InvalidUnaryOperation},
     instruction::{
         BaseInstruction, Exec, ExecResult, Instruction, InstructionWithRange, Recreate,
         local_variable::LocalVariables, parsing_context::ParsingContext,
@@ -35,7 +35,7 @@ pub fn create(
     if !return_type.matches(&ACCEPTED_TYPE) {
         let range = iterator.range;
         let ins = parsing_context.slice(range.clone()).into();
-        let error = IncorrectUnaryOperatorOperand {
+        let error = InvalidUnaryOperation {
             ins,
             op,
             expected: ACCEPTED_TYPE.clone(),
@@ -99,7 +99,7 @@ impl ReturnType for OrReduce {
 #[cfg(test)]
 mod tests {
     use crate::{
-        self as simplesl, Code, Interpreter, errors::IncorrectUnaryOperatorOperand,
+        self as simplesl, Code, Interpreter, errors::InvalidUnaryOperation,
         instruction::reduce::bit::ACCEPTED_TYPE, test::parse_unwrap_first_error,
         unary_operator::UnaryOperator, variable::Variable,
     };
@@ -111,7 +111,7 @@ mod tests {
     fn bitand_reduce() {
         assert_eq!(
             parse_unwrap_first_error("[45, 76, 15]$&"),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: "[45, 76, 15]".into(),
                 op: AND,
                 expected: ACCEPTED_TYPE.clone(),
@@ -121,7 +121,7 @@ mod tests {
         );
         assert_eq!(
             parse_unwrap_first_error(r#""abc"$&"#),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: r#""abc""#.into(),
                 op: AND,
                 expected: ACCEPTED_TYPE.clone(),
@@ -131,7 +131,7 @@ mod tests {
         );
         assert_eq!(
             parse_unwrap_first_error("x:= () -> int {return 5;} x$&"),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: "x".into(),
                 op: AND,
                 expected: ACCEPTED_TYPE.clone(),
@@ -141,7 +141,7 @@ mod tests {
         );
         assert_eq!(
             parse_unwrap_first_error("x:= (a: int) -> (bool, int) {return (true, a);} x$&"),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: "x".into(),
                 op: AND,
                 expected: ACCEPTED_TYPE.clone(),
@@ -154,7 +154,7 @@ mod tests {
         assert_eq!(parse_and_exec("[]~$&"), var!(-1));
         assert_eq!(
             parse_unwrap_first_error("[6.5, 6.5, 3.4]~$&"),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: "[6.5, 6.5, 3.4]~".into(),
                 op: AND,
                 expected: ACCEPTED_TYPE.clone(),
@@ -164,7 +164,7 @@ mod tests {
         );
         assert_eq!(
             parse_unwrap_first_error(r#"["a", "6.5", "$"]~$&"#),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: r#"["a", "6.5", "$"]~"#.into(),
                 op: AND,
                 expected: ACCEPTED_TYPE.clone(),
@@ -174,7 +174,7 @@ mod tests {
         );
         assert_eq!(
             parse_unwrap_first_error("[45, 16.5, 3]~$&"),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: "[45, 16.5, 3]~".into(),
                 op: AND,
                 expected: ACCEPTED_TYPE.clone(),
@@ -188,7 +188,7 @@ mod tests {
     fn bitor_reduce() {
         assert_eq!(
             parse_unwrap_first_error("[45, 76, 15]$|"),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: "[45, 76, 15]".into(),
                 op: OR,
                 expected: ACCEPTED_TYPE.clone(),
@@ -198,7 +198,7 @@ mod tests {
         );
         assert_eq!(
             parse_unwrap_first_error(r#""abc"$|"#),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: r#""abc""#.into(),
                 op: OR,
                 expected: ACCEPTED_TYPE.clone(),
@@ -208,7 +208,7 @@ mod tests {
         );
         assert_eq!(
             parse_unwrap_first_error("x:= () -> int {return 5;} x$|"),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: "x".into(),
                 op: OR,
                 expected: ACCEPTED_TYPE.clone(),
@@ -218,7 +218,7 @@ mod tests {
         );
         assert_eq!(
             parse_unwrap_first_error("x:= (a: int) -> (bool, int) {return (true, a);} x$|"),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: "x".into(),
                 op: OR,
                 expected: ACCEPTED_TYPE.clone(),
@@ -231,7 +231,7 @@ mod tests {
         assert_eq!(parse_and_exec("[]~$|"), var!(0));
         assert_eq!(
             parse_unwrap_first_error("[6.5, 6.5, 3.4]~$|"),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: "[6.5, 6.5, 3.4]~".into(),
                 op: OR,
                 expected: ACCEPTED_TYPE.clone(),
@@ -241,7 +241,7 @@ mod tests {
         );
         assert_eq!(
             parse_unwrap_first_error(r#"["a", "6.5", "$"]~$|"#),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: r#"["a", "6.5", "$"]~"#.into(),
                 op: OR,
                 expected: ACCEPTED_TYPE.clone(),
@@ -251,7 +251,7 @@ mod tests {
         );
         assert_eq!(
             parse_unwrap_first_error("[45, 16.5, 3]~$|"),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: "[45, 16.5, 3]~".into(),
                 op: OR,
                 expected: ACCEPTED_TYPE.clone(),

@@ -118,7 +118,7 @@ pub enum Error {
     #[from]
     IntegerOverflow(IntegerOverflow),
     #[from]
-    IncorrectUnaryOperatorOperand(IncorrectUnaryOperatorOperand),
+    InvalidUnaryOperation(InvalidUnaryOperation),
     #[from]
     CannotUnescapeString(unescaper::Error),
     #[from]
@@ -160,6 +160,7 @@ impl Error {
             Error::InvalidBinaryOperation(error) => error.short_message().to_string(),
             Error::InvalidMutInitialization(error) => error.short_message().to_string(),
             Error::InvalidArrayLength(error) => error.short_message().to_string(),
+            Error::InvalidUnaryOperation(error) => error.short_message().to_string(),
             _ => self.to_string(),
         }
     }
@@ -193,6 +194,10 @@ impl Error {
             Error::InvalidArrayLength(error) => Some(format!(
                 "array length `{}` has type {}, expected int",
                 error.ins, error.given_type
+            )),
+            Error::InvalidUnaryOperation(error) => Some(format!(
+                "cannot apply operator `{}` to `{}` ({})",
+                error.op, error.ins, error.given,
             )),
             _ => None,
         }
@@ -287,6 +292,14 @@ impl Error {
                 "Possible fix: change the length expression to produce an int value"
                     .to_string(),
             ],
+            Error::InvalidUnaryOperation(error) => vec![
+                format!(
+                    "Operator `{}` requires {}",
+                    error.op, error.expected
+                ),
+                "Possible fix: change the operand type or use a unary operator that supports this type"
+                    .to_string(),
+            ],
             _ => vec![],
         }
     }
@@ -321,7 +334,7 @@ impl PartialEq for Error {
             | (Self::WrongType(l0), Self::WrongType(r0))
             | (Self::WrongNumberOfArguments(l0), Self::WrongNumberOfArguments(r0))
             | (Self::TupleIndexTooBig(l0), Self::TupleIndexTooBig(r0))
-            | (Self::IncorrectUnaryOperatorOperand(l0), Self::IncorrectUnaryOperatorOperand(r0))
+            | (Self::InvalidUnaryOperation(l0), Self::InvalidUnaryOperation(r0))
             | (Self::InvalidBinaryOperation(l0), Self::InvalidBinaryOperation(r0))
             | (Self::WrongReturn(l0), Self::WrongReturn(r0))
             | (Self::MissingReturn(l0), Self::MissingReturn(r0))
@@ -417,14 +430,20 @@ pub struct TupleIndexTooBig {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct IncorrectUnaryOperatorOperand {
+pub struct InvalidUnaryOperation {
     pub ins: Arc<str>,
     pub op: UnaryOperator,
     pub expected: Type,
     pub given: Type,
 }
 
-impl fmt::Display for IncorrectUnaryOperatorOperand {
+impl InvalidUnaryOperation {
+    pub fn short_message(&self) -> &'static str {
+        "Invalid unary operation"
+    }
+}
+
+impl fmt::Display for InvalidUnaryOperation {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.op.is_prefix() {
             write!(
@@ -620,6 +639,33 @@ pub struct NotAFunction {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate as simplesl;
+    use simplesl_macros::var_type;
+
+    #[test]
+    fn invalid_unary_operation_has_diagnostic_details() {
+        let error = InvalidUnaryOperation {
+            ins: "7.5".into(),
+            op: UnaryOperator::UnaryMinus,
+            expected: var_type!(int | float),
+            given: Type::String,
+        };
+
+        assert!(error.to_string().contains("Cannot apply prefix operator"));
+
+        let error = Error::from(error);
+        assert_eq!(error.short_message(), "Invalid unary operation");
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("cannot apply operator `-` to `7.5` (string)")
+        );
+        assert_eq!(error.notes().len(), 2);
+
+        let diagnostic = error.diagnostic(20..23);
+        assert_eq!(diagnostic.message, "Invalid unary operation");
+        assert_eq!(diagnostic.labels.len(), 1);
+        assert_eq!(diagnostic.notes.len(), 2);
+    }
 
     #[test]
     fn invalid_array_length_has_diagnostic_details() {

@@ -1,6 +1,6 @@
 use crate::{
     self as simplesl, Code, Interpreter,
-    errors::{ErrorWithRange, IncorrectUnaryOperatorOperand},
+    errors::{ErrorWithRange, InvalidUnaryOperation},
     function::Function,
     instruction::{
         BaseInstruction, Exec, ExecResult, Instruction, InstructionWithRange, Recreate,
@@ -48,7 +48,7 @@ impl Iter {
         if !lhs_type.matches(&var_type!([any])) {
             let range = lhs.range;
             let ins = parsing_context.slice(range.clone()).into();
-            let error = IncorrectUnaryOperatorOperand {
+            let error = InvalidUnaryOperation {
                 ins,
                 op,
                 expected: var_type!([any]),
@@ -96,7 +96,7 @@ impl ReturnType for Iter {
 mod tests {
     use crate::{
         self as simplesl, Code, Interpreter,
-        errors::IncorrectUnaryOperatorOperand,
+        errors::InvalidUnaryOperation,
         test::parse_unwrap_first_error,
         unary_operator::UnaryOperator,
         variable::{Typed, Variable},
@@ -108,7 +108,7 @@ mod tests {
     fn iter() {
         assert_eq!(
             parse_unwrap_first_error("45~"),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: "45".into(),
                 op: OP,
                 expected: var_type!([any]),
@@ -118,7 +118,7 @@ mod tests {
         );
         assert_eq!(
             parse_unwrap_first_error(r#""abc"~"#),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: r#""abc""#.into(),
                 op: OP,
                 expected: var_type!([any]),
@@ -133,7 +133,7 @@ mod tests {
                 }
                 x()~"
             ),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: "x()".into(),
                 op: OP,
                 expected: var_type!([any]),

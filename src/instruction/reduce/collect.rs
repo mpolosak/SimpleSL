@@ -1,6 +1,6 @@
 use crate::{
     self as simplesl,
-    errors::{ErrorWithRange, IncorrectUnaryOperatorOperand},
+    errors::{ErrorWithRange, InvalidUnaryOperation},
     instruction::{
         BaseInstruction, Exec, ExecResult, Instruction, InstructionWithRange, Recreate,
         local_variable::LocalVariables, parsing_context::ParsingContext,
@@ -33,7 +33,7 @@ pub(crate) fn create(
     } = lhs;
     if return_type.iter_element().is_none() {
         let ins = parsing_context.slice(range.clone()).into();
-        let error = IncorrectUnaryOperatorOperand {
+        let error = InvalidUnaryOperation {
             ins,
             op,
             expected: ACCEPTED_TYPE.clone(),
@@ -75,7 +75,7 @@ impl ReturnType for Collect {
 #[cfg(test)]
 mod tests {
     use crate::{
-        self as simplesl, Code, Interpreter, errors::IncorrectUnaryOperatorOperand,
+        self as simplesl, Code, Interpreter, errors::InvalidUnaryOperation,
         instruction::reduce::collect::ACCEPTED_TYPE, test::parse_unwrap_first_error,
         unary_operator::UnaryOperator, variable::Variable,
     };
@@ -115,7 +115,7 @@ mod tests {
     fn collect_reject_array() {
         assert_eq!(
             parse_unwrap_first_error("[45, 15]$]"),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: "[45, 15]".into(),
                 op: OP,
                 expected: ACCEPTED_TYPE.clone(),
@@ -129,7 +129,7 @@ mod tests {
     fn collect_reject_string() {
         assert_eq!(
             parse_unwrap_first_error(r#""abc"$]"#),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: r#""abc""#.into(),
                 op: OP,
                 expected: ACCEPTED_TYPE.clone(),
@@ -148,7 +148,7 @@ mod tests {
                 }
                 x$]"
             ),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: "x".into(),
                 op: OP,
                 expected: ACCEPTED_TYPE.clone(),
@@ -163,7 +163,7 @@ mod tests {
                 }
                 x$]"
             ),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: "x".into(),
                 op: OP,
                 expected: ACCEPTED_TYPE.clone(),

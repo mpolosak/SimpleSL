@@ -2,7 +2,7 @@ mod deref;
 use super::InstructionWithRange;
 use super::local_variable::LocalVariables;
 use crate::Interpreter;
-use crate::errors::{ErrorWithRange, IncorrectUnaryOperatorOperand};
+use crate::errors::{ErrorWithRange, InvalidUnaryOperation};
 use crate::instruction::parsing_context::ParsingContext;
 use crate::instruction::prefix_op::deref::Deref;
 use crate::instruction::{BaseInstruction, Exec, Instruction, Recreate};
@@ -49,7 +49,7 @@ impl UnaryMinus {
         if !return_type.matches(&ACCEPTED_NUM) {
             let range = instruction.range;
             let ins = parsing_context.slice(range.clone()).into();
-            let error = IncorrectUnaryOperatorOperand {
+            let error = InvalidUnaryOperation {
                 ins,
                 op,
                 expected: ACCEPTED_NUM.clone(),
@@ -103,7 +103,7 @@ impl Not {
         if !return_type.matches(&ACCEPTED_NOT) {
             let range = instruction.range;
             let ins = parsing_context.slice(range.clone()).into();
-            let error = IncorrectUnaryOperatorOperand {
+            let error = InvalidUnaryOperation {
                 ins,
                 op,
                 expected: ACCEPTED_NOT.clone(),
@@ -145,7 +145,7 @@ impl ReturnType for Not {
 mod tests {
     use crate::{
         self as simplesl,
-        errors::IncorrectUnaryOperatorOperand,
+        errors::InvalidUnaryOperation,
         test::{parse_and_exec, parse_unwrap_errors},
         unary_operator::UnaryOperator,
     };
@@ -159,7 +159,7 @@ mod tests {
         assert_eq!(parse_and_exec("!0"), Ok(var!(-1)));
         assert_eq!(
             parse_unwrap_errors("!7.5"),
-            Vec::from([IncorrectUnaryOperatorOperand {
+            Vec::from([InvalidUnaryOperation {
                 ins: "7.5".into(),
                 op: UnaryOperator::Not,
                 expected: var_type!(int | bool),
@@ -171,7 +171,7 @@ mod tests {
         assert_eq!(parse_and_exec("!false"), Ok(var!(true)));
         assert_eq!(
             parse_unwrap_errors("![7, -4.5, 0]"),
-            Vec::from([IncorrectUnaryOperatorOperand {
+            Vec::from([InvalidUnaryOperation {
                 ins: "[7, -4.5, 0]".into(),
                 op: UnaryOperator::Not,
                 expected: var_type!(int | bool),
@@ -181,7 +181,7 @@ mod tests {
         );
         assert_eq!(
             parse_unwrap_errors("-[7, true, 0]"),
-            Vec::from([IncorrectUnaryOperatorOperand {
+            Vec::from([InvalidUnaryOperation {
                 ins: "[7, true, 0]".into(),
                 op: UnaryOperator::UnaryMinus,
                 expected: var_type!(int | float),

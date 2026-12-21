@@ -1,6 +1,6 @@
 use crate::{
     self as simplesl,
-    errors::{ErrorWithRange, IncorrectUnaryOperatorOperand},
+    errors::{ErrorWithRange, InvalidUnaryOperation},
     instruction::{
         BaseInstruction, Exec, ExecResult, Instruction, InstructionWithRange, Recreate,
         local_variable::LocalVariables, parsing_context::ParsingContext,
@@ -30,7 +30,7 @@ impl Product {
         if !return_type.matches(&ACCEPTED_TYPE) {
             let range = iterator.range;
             let ins = parsing_context.slice(range.clone()).into();
-            let error = IncorrectUnaryOperatorOperand {
+            let error = InvalidUnaryOperation {
                 ins,
                 op: UnaryOperator::Product,
                 expected: ACCEPTED_TYPE.clone(),
@@ -91,7 +91,7 @@ impl ReturnType for Product {
 #[cfg(test)]
 mod tests {
     use crate::{
-        self as simplesl, Code, Interpreter, errors::IncorrectUnaryOperatorOperand,
+        self as simplesl, Code, Interpreter, errors::InvalidUnaryOperation,
         instruction::reduce::product::ACCEPTED_TYPE, test::parse_unwrap_first_error,
         unary_operator::UnaryOperator, variable::Variable,
     };
@@ -102,7 +102,7 @@ mod tests {
     fn product_rejects_non_iterators() {
         assert_eq!(
             parse_unwrap_first_error("[45, 76, 15]$*"),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: "[45, 76, 15]".into(),
                 op: OP,
                 expected: ACCEPTED_TYPE.clone(),
@@ -112,7 +112,7 @@ mod tests {
         );
         assert_eq!(
             parse_unwrap_first_error(r#""abc"$*"#),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: r#""abc""#.into(),
                 op: OP,
                 expected: ACCEPTED_TYPE.clone(),
@@ -126,7 +126,7 @@ mod tests {
     fn product_rejects_invalid_iterator_function_types() {
         assert_eq!(
             parse_unwrap_first_error("x:= () -> int {return 5;} x$*"),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: "x".into(),
                 op: OP,
                 expected: ACCEPTED_TYPE.clone(),
@@ -136,7 +136,7 @@ mod tests {
         );
         assert_eq!(
             parse_unwrap_first_error("x:= (a: int) -> #Some(int) {return #Some(a);} x$*"),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: "x".into(),
                 op: OP,
                 expected: ACCEPTED_TYPE.clone(),
@@ -160,7 +160,7 @@ mod tests {
     fn product_rejects_string_and_mixed_numeric_iterators() {
         assert_eq!(
             parse_unwrap_first_error(r#"["a", "6.5", "$"]~$*"#),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: r#"["a", "6.5", "$"]~"#.into(),
                 op: OP,
                 expected: ACCEPTED_TYPE.clone(),
@@ -170,7 +170,7 @@ mod tests {
         );
         assert_eq!(
             parse_unwrap_first_error("[45, 16.5, 3]~$*"),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: "[45, 16.5, 3]~".into(),
                 op: OP,
                 expected: ACCEPTED_TYPE.clone(),

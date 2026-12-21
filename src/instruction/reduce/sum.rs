@@ -1,6 +1,6 @@
 use crate::{
     self as simplesl,
-    errors::{ErrorWithRange, IncorrectUnaryOperatorOperand},
+    errors::{ErrorWithRange, InvalidUnaryOperation},
     instruction::{
         BaseInstruction, Exec, ExecResult, Instruction, InstructionWithRange, Recreate,
         local_variable::LocalVariables, parsing_context::ParsingContext,
@@ -31,7 +31,7 @@ impl Sum {
         if !return_type.matches(&ACCEPTED_TYPE) {
             let range = iterator.range;
             let ins = parsing_context.slice(range.clone()).into();
-            let error = IncorrectUnaryOperatorOperand {
+            let error = InvalidUnaryOperation {
                 ins,
                 op: UnaryOperator::Sum,
                 expected: ACCEPTED_TYPE.clone(),
@@ -86,7 +86,7 @@ impl ReturnType for Sum {
 #[cfg(test)]
 mod tests {
     use crate::{
-        self as simplesl, Code, Interpreter, errors::IncorrectUnaryOperatorOperand,
+        self as simplesl, Code, Interpreter, errors::InvalidUnaryOperation,
         instruction::reduce::sum::ACCEPTED_TYPE, test::parse_unwrap_first_error,
         unary_operator::UnaryOperator, variable::Variable,
     };
@@ -97,7 +97,7 @@ mod tests {
     fn sum_rejects_arrays() {
         assert_eq!(
             parse_unwrap_first_error("[45, 76, 15]$+"),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: "[45, 76, 15]".into(),
                 op: OP,
                 expected: ACCEPTED_TYPE.clone(),
@@ -111,7 +111,7 @@ mod tests {
     fn sum_rejects_strings() {
         assert_eq!(
             parse_unwrap_first_error(r#""abc"$+"#),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: r#""abc""#.into(),
                 op: OP,
                 expected: ACCEPTED_TYPE.clone(),
@@ -125,7 +125,7 @@ mod tests {
     fn sum_rejects_functions_with_invalid_return_types() {
         assert_eq!(
             parse_unwrap_first_error("x:= () -> int {return 5;} x$+"),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: "x".into(),
                 op: OP,
                 expected: ACCEPTED_TYPE.clone(),
@@ -135,7 +135,7 @@ mod tests {
         );
         assert_eq!(
             parse_unwrap_first_error("x:= (a: int) -> (bool, int) {return (true, a);} x$+"),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: "x".into(),
                 op: OP,
                 expected: ACCEPTED_TYPE.clone(),
@@ -156,7 +156,7 @@ mod tests {
     fn sum_rejects_mixed_numeric_iterator_types() {
         assert_eq!(
             parse_unwrap_first_error("[45, 16.5, 3]~$+"),
-            IncorrectUnaryOperatorOperand {
+            InvalidUnaryOperation {
                 ins: "[45, 16.5, 3]~".into(),
                 op: OP,
                 expected: ACCEPTED_TYPE.clone(),

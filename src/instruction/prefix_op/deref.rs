@@ -1,6 +1,6 @@
 use crate::{
     Interpreter,
-    errors::{ErrorWithRange, IncorrectUnaryOperatorOperand},
+    errors::{ErrorWithRange, InvalidUnaryOperation},
     instruction::{
         BaseInstruction, Exec, ExecResult, Instruction, InstructionWithRange, Recreate,
         local_variable::LocalVariables, parsing_context::ParsingContext,
@@ -22,7 +22,7 @@ impl Deref {
         if return_type.mut_element_type().is_none() {
             let range = instruction.range;
             let ins = parsing_context.slice(range.clone()).into();
-            let error = IncorrectUnaryOperatorOperand {
+            let error = InvalidUnaryOperation {
                 ins,
                 op: UnaryOperator::Indirection,
                 expected: Type::Mut(Type::Any.into()),
