@@ -105,6 +105,7 @@ impl FunctionCall {
                     .clone()
                     .unwrap_or_else(|| Arc::from("function")),
                 expected_arguments: function.params.len(),
+                given_arguments: args.len(),
             }
             .into());
         }
@@ -168,6 +169,7 @@ fn check_args_with_params(
         let error = WrongNumberOfArguments {
             function: ident.clone(),
             expected_arguments: params.len(),
+            given_arguments: args.len(),
         }
         .into();
         errors.push(ErrorWithRange { error, range });

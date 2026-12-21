@@ -111,7 +111,7 @@ pub enum Error {
     CannotIndexWith(CannotIndexWith),
     #[from]
     CannotSlice(CannotSlice),
-    #[display("All posible values must be covered in match")]
+    #[display("Match must cover all possible values")]
     MatchNotCovered,
     #[from]
     IO(std::io::Error),
@@ -223,19 +223,23 @@ pub struct WrongType {
 pub struct WrongNumberOfArguments {
     pub function: Arc<str>,
     pub expected_arguments: usize,
+    pub given_arguments: usize,
 }
 
 impl fmt::Display for WrongNumberOfArguments {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.expected_arguments == 0 {
-            write!(f, "{} requires no arguments but some passed", self.function)
-        } else {
-            write!(
-                f,
-                "{} requires {} args",
-                self.function, self.expected_arguments
-            )
-        }
+        write!(
+            f,
+            "{} expected {} argument{}, but received {}",
+            self.function,
+            self.expected_arguments,
+            if self.expected_arguments == 1 {
+                ""
+            } else {
+                "s"
+            },
+            self.given_arguments
+        )
     }
 }
 
@@ -260,14 +264,14 @@ impl fmt::Display for IncorrectUnaryOperatorOperand {
         if self.op.is_prefix() {
             write!(
                 f,
-                "Cannot {} {}. Operand need to be {} but {} which is {} was given",
-                self.op, self.ins, self.expected, self.ins, self.given
+                "Cannot apply prefix operator {} to {}: expected an operand of type {}, but got {}",
+                self.op, self.ins, self.expected, self.given
             )
         } else {
             write!(
                 f,
-                "Cannot {} {}. Operand need to be {} but {} which is {} was given",
-                self.ins, self.op, self.expected, self.ins, self.given
+                "Cannot apply postfix operator {} to {}: expected an operand of type {}, but got {}",
+                self.op, self.ins, self.expected, self.given
             )
         }
     }
@@ -325,7 +329,7 @@ pub struct SetPatternNotMatched {
 
 #[derive(Debug, PartialEq, Eq, Display)]
 #[display(
-                    "Argument {} of function {function} needs to be {}. But {given} that is {given_type} was given",
+                    "Argument {} of function {function} must be {}, but {given} has type {given_type}",
                     param.name, param.var_type)]
 pub struct WrongArgument {
     pub function: Arc<str>,
@@ -395,7 +399,7 @@ pub struct CannotIndexWith {
 }
 
 #[derive(Debug, PartialEq, Eq, Display)]
-#[display("{literal} is to big too fit in int type")]
+#[display("Integer literal {literal} is too large to fit in an int")]
 pub struct IntegerOverflow {
     pub literal: Box<str>,
 }
@@ -416,4 +420,31 @@ pub struct SelfContradictoryPattern {
 #[display("Cannot call {ins}. It is not a function")]
 pub struct NotAFunction {
     pub ins: Arc<str>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wrong_number_of_arguments_reports_expected_and_received_counts() {
+        let error = WrongNumberOfArguments {
+            function: "f".into(),
+            expected_arguments: 2,
+            given_arguments: 3,
+        };
+
+        assert_eq!(error.to_string(), "f expected 2 arguments, but received 3");
+    }
+
+    #[test]
+    fn wrong_number_of_arguments_handles_zero_expected() {
+        let error = WrongNumberOfArguments {
+            function: "f".into(),
+            expected_arguments: 0,
+            given_arguments: 1,
+        };
+
+        assert_eq!(error.to_string(), "f expected 0 arguments, but received 1");
+    }
 }
