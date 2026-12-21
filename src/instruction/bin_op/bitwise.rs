@@ -15,7 +15,7 @@ pub fn can_be_used(lhs: &Type, rhs: &Type) -> bool {
 mod tests {
     use crate::{
         BinOperator, Code, Interpreter,
-        errors::CannotDo2,
+        errors::InvalidBinaryOperation,
         instruction::bin_op::bitwise::can_be_used,
         test::{parse_unwrap_errors, parse_unwrap_first_error},
         variable::{Type, Variable},
@@ -80,7 +80,7 @@ mod tests {
     fn bitand_bool_float() {
         assert_eq!(
             parse_unwrap_first_error("true&5.5"),
-            CannotDo2 {
+            InvalidBinaryOperation {
                 lhs: Type::Bool,
                 op: BinOperator::BitwiseAnd,
                 rhs: Type::Float
@@ -104,7 +104,7 @@ mod tests {
         assert_eq!(
             parse_unwrap_errors("5.5|5&4"),
             vec![
-                CannotDo2 {
+                InvalidBinaryOperation {
                     lhs: Type::Float,
                     op: BinOperator::BitwiseOr,
                     rhs: Type::Int

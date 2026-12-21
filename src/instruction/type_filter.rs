@@ -1,7 +1,7 @@
 use super::{Exec, ExecResult, Instruction, Recreate, local_variable::LocalVariables};
 use crate::{
     self as simplesl, BinOperator, Code,
-    errors::{CannotDo2, ErrorWithRange},
+    errors::{ErrorWithRange, InvalidBinaryOperation},
     instruction::{BaseInstruction, InstructionWithRange},
     interpreter::Interpreter,
     variable::{ReturnType, Type, Variable},
@@ -29,7 +29,7 @@ impl TypeFilter {
         let array_type = iterator.return_type();
         let var_type = Type::from(var_type);
         if !array_type.is_iterator() {
-            let error = CannotDo2 {
+            let error = InvalidBinaryOperation {
                 lhs: array_type,
                 op: BinOperator::Filter,
                 rhs: var_type.clone(),

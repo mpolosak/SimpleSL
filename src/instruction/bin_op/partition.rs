@@ -1,6 +1,6 @@
 use crate::{
     self as simplesl, BinOperator, Interpreter,
-    errors::{CannotDo2, ErrorWithRange},
+    errors::{ErrorWithRange, InvalidBinaryOperation},
     instruction::{
         BaseInstruction, Exec, ExecResult, Instruction, InstructionWithRange, Recreate,
         bin_op::filter::Filter, local_variable::LocalVariables,
@@ -25,7 +25,7 @@ impl Partition {
         let lhs_type = lhs.return_type();
         let rhs_type = rhs.return_type();
         if !Filter::can_be_used(&lhs_type, &rhs_type) {
-            let error = CannotDo2 {
+            let error = InvalidBinaryOperation {
                 lhs: lhs_type,
                 op: BinOperator::Partition,
                 rhs: rhs_type,

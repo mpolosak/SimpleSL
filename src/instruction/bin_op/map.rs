@@ -1,6 +1,6 @@
 use crate::{
     self as simplesl, BinOperator, Code, Interpreter,
-    errors::{CannotDo2, ErrorWithRange},
+    errors::{ErrorWithRange, InvalidBinaryOperation},
     function::Function,
     instruction::{
         BaseInstruction, Exec, ExecResult, Instruction, InstructionWithRange, Recreate,
@@ -46,7 +46,7 @@ impl Map {
         let lhs_type = lhs.return_type();
         let rhs_type = rhs.return_type();
         if !Self::can_be_used(&lhs_type, &rhs_type) {
-            let error = CannotDo2 {
+            let error = InvalidBinaryOperation {
                 lhs: lhs_type,
                 op: BinOperator::Map,
                 rhs: rhs_type,

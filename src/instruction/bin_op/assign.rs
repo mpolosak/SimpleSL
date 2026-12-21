@@ -2,7 +2,7 @@ pub mod add;
 mod concat;
 use crate::{
     BinOperator, ExecError, Interpreter,
-    errors::{CannotDo2, ErrorWithRange},
+    errors::{ErrorWithRange, InvalidBinaryOperation},
     instruction::{
         BaseInstruction, Exec, ExecResult, Instruction, InstructionWithRange, Recreate,
         bin_op::assign::{add::AssignAdd, concat::AssignConcat},
@@ -31,7 +31,7 @@ impl Assign {
             && rhs_rt.matches(&element_type)
         {
         } else {
-            let error = CannotDo2 {
+            let error = InvalidBinaryOperation {
                 lhs: lhs_rt,
                 op: BinOperator::Assign,
                 rhs: rhs_rt,

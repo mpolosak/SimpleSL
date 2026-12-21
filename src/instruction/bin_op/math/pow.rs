@@ -14,7 +14,7 @@ pub fn exec(base: Variable, exp: Variable) -> Result<Variable, ExecError> {
 mod tests {
     use crate::{
         self as simplesl, BinOperator, ExecError,
-        errors::CannotDo2,
+        errors::InvalidBinaryOperation,
         test::{parse_and_exec, parse_unwrap_first_error},
         variable::Variable,
     };
@@ -40,7 +40,7 @@ mod tests {
     fn int_to_float() {
         assert_eq!(
             parse_unwrap_first_error("4**4.5"),
-            CannotDo2 {
+            InvalidBinaryOperation {
                 lhs: var_type!(int),
                 op: BinOperator::Pow,
                 rhs: var_type!(float)
@@ -53,7 +53,7 @@ mod tests {
     fn int_array_to_int() {
         assert_eq!(
             parse_unwrap_first_error(r#"[4, 5, 6] ** 5"#),
-            CannotDo2 {
+            InvalidBinaryOperation {
                 lhs: var_type!([int]),
                 op: BinOperator::Pow,
                 rhs: var_type!(int)
@@ -66,7 +66,7 @@ mod tests {
     fn string_to_string_array() {
         assert_eq!(
             parse_unwrap_first_error(r#""7" ** ["a", "aaa"]"#),
-            CannotDo2 {
+            InvalidBinaryOperation {
                 lhs: var_type!(string),
                 op: BinOperator::Pow,
                 rhs: var_type!([string])
@@ -79,7 +79,7 @@ mod tests {
     fn string_array_to_string() {
         assert_eq!(
             parse_unwrap_first_error(r#"["a", "aaa"]**"3""#),
-            CannotDo2 {
+            InvalidBinaryOperation {
                 lhs: var_type!([string]),
                 op: BinOperator::Pow,
                 rhs: var_type!(string)
@@ -92,7 +92,7 @@ mod tests {
     fn float_array_to_float() {
         assert_eq!(
             parse_unwrap_first_error(r#"[4.5, 5.7, 6.0] ** 3.3"#),
-            CannotDo2 {
+            InvalidBinaryOperation {
                 lhs: var_type!([float]),
                 op: BinOperator::Pow,
                 rhs: var_type!(float)
@@ -105,7 +105,7 @@ mod tests {
     fn string_to_float() {
         assert_eq!(
             parse_unwrap_first_error(r#""4"**4.5"#),
-            CannotDo2 {
+            InvalidBinaryOperation {
                 lhs: var_type!(string),
                 op: BinOperator::Pow,
                 rhs: var_type!(float)
@@ -118,7 +118,7 @@ mod tests {
     fn string_to_int() {
         assert_eq!(
             parse_unwrap_first_error(r#""4"**4"#),
-            CannotDo2 {
+            InvalidBinaryOperation {
                 lhs: var_type!(string),
                 op: BinOperator::Pow,
                 rhs: var_type!(int)
@@ -131,7 +131,7 @@ mod tests {
     fn int_to_float_array() {
         assert_eq!(
             parse_unwrap_first_error(r#"[4]**4.5"#),
-            CannotDo2 {
+            InvalidBinaryOperation {
                 lhs: var_type!([int]),
                 op: BinOperator::Pow,
                 rhs: var_type!(float)
@@ -144,7 +144,7 @@ mod tests {
     fn int_float_array_to_float() {
         assert_eq!(
             parse_unwrap_first_error(r#"[4, 5.5]**4.5"#),
-            CannotDo2 {
+            InvalidBinaryOperation {
                 lhs: var_type!([int | float]),
                 op: BinOperator::Pow,
                 rhs: var_type!(float)

@@ -1,4 +1,4 @@
-use crate::{function::Param, unary_operator::UnaryOperator, variable::Type, BinOperator, Source};
+use crate::{BinOperator, Source, function::Param, unary_operator::UnaryOperator, variable::Type};
 use codespan_reporting::{
     diagnostic::{Diagnostic, Label},
     files::{Error as FilesError, SimpleFile},
@@ -122,7 +122,7 @@ pub enum Error {
     #[from]
     CannotUnescapeString(unescaper::Error),
     #[from]
-    CannotDo2(CannotDo2),
+    InvalidBinaryOperation(InvalidBinaryOperation),
     #[from]
     WrongReturn(WrongReturn),
     #[display("Return statement can only be used inside of function body")]
@@ -157,6 +157,7 @@ impl Error {
             Error::MatchNotCovered(_) => "Match not covered".to_string(),
             Error::MissingReturn(_) => "Missing return".to_string(),
             Error::WrongReturn(error) => error.short_message().to_string(),
+            Error::InvalidBinaryOperation(error) => error.short_message().to_string(),
             _ => self.to_string(),
         }
     }
@@ -178,6 +179,10 @@ impl Error {
             Error::MissingReturn(error) => Some(format!(
                 "function may exit without returning {}",
                 error.return_type
+            )),
+            Error::InvalidBinaryOperation(error) => Some(format!(
+                "cannot apply `{}` to {} and {}",
+                error.op, error.lhs, error.rhs
             )),
             _ => None,
         }
@@ -210,6 +215,14 @@ impl Error {
                 "Possible fix: add a `return` statement at the end of the function or change the return type to include `#None`"
                     .to_string(),
             ],
+            Error::InvalidBinaryOperation(error) => vec![
+                format!(
+                    "Operator `{}` cannot be applied to left operand type {} and right operand type {}",
+                    error.op, error.lhs, error.rhs
+                ),
+                "Possible fix: convert operands to compatible types or use an operation supported by both types"
+                    .to_string(),
+            ],
             _ => vec![],
         }
     }
@@ -220,7 +233,9 @@ impl Error {
         } else {
             Label::primary((), range)
         };
-        let mut diagnostic = Diagnostic::error().with_message(self.short_message()).with_label(label);
+        let mut diagnostic = Diagnostic::error()
+            .with_message(self.short_message())
+            .with_label(label);
 
         match self {
             Error::MatchNotCovered(_) => {}
@@ -242,8 +257,7 @@ impl Error {
                     )),
                 );
             }
-            _ => {
-            }
+            _ => {}
         }
 
         let notes = self.notes();
@@ -272,7 +286,7 @@ impl PartialEq for Error {
             | (Self::WrongNumberOfArguments(l0), Self::WrongNumberOfArguments(r0))
             | (Self::TupleIndexTooBig(l0), Self::TupleIndexTooBig(r0))
             | (Self::IncorrectUnaryOperatorOperand(l0), Self::IncorrectUnaryOperatorOperand(r0))
-            | (Self::CannotDo2(l0), Self::CannotDo2(r0))
+            | (Self::InvalidBinaryOperation(l0), Self::InvalidBinaryOperation(r0))
             | (Self::WrongReturn(l0), Self::WrongReturn(r0))
             | (Self::MissingReturn(l0), Self::MissingReturn(r0))
             | (Self::NoField(l0), Self::NoField(r0))
@@ -393,11 +407,17 @@ impl fmt::Display for IncorrectUnaryOperatorOperand {
 }
 
 #[derive(Debug, PartialEq, Eq, Display)]
-#[display("Cannot do {lhs} {op} {rhs}")]
-pub struct CannotDo2 {
+#[display("Cannot apply operator {op} to operands of types {lhs} and {rhs}")]
+pub struct InvalidBinaryOperation {
     pub lhs: Type,
     pub op: BinOperator,
     pub rhs: Type,
+}
+
+impl InvalidBinaryOperation {
+    pub fn short_message(&self) -> &'static str {
+        "Invalid binary operation"
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, Display)]
@@ -550,6 +570,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn invalid_binary_operation_has_long_display_and_short_diagnostic_message() {
+        let error = InvalidBinaryOperation {
+            lhs: Type::Bool,
+            op: BinOperator::Add,
+            rhs: Type::Int,
+        };
+
+        assert!(
+            error
+                .to_string()
+                .contains("Cannot apply operator + to operands")
+        );
+
+        let error = Error::from(error);
+        assert_eq!(error.short_message(), "Invalid binary operation");
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("cannot apply `+` to bool and int")
+        );
+        assert_eq!(error.notes().len(), 2);
+
+        let diagnostic = error.diagnostic(20..33);
+        assert_eq!(diagnostic.message, "Invalid binary operation");
+        assert_eq!(diagnostic.labels.len(), 1);
+        assert_eq!(diagnostic.notes.len(), 2);
+    }
+
+    #[test]
     fn wrong_number_of_arguments_reports_expected_and_received_counts() {
         let error = WrongNumberOfArguments {
             function: "f".into(),
@@ -594,9 +642,11 @@ mod tests {
             return_type_range: 10..13,
         };
 
-        assert!(error
-            .to_string()
-            .contains("may exit without returning any value"));
+        assert!(
+            error
+                .to_string()
+                .contains("may exit without returning any value")
+        );
         assert!(error.to_string().contains("add return statement"));
 
         let error = Error::from(error);

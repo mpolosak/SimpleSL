@@ -1,4 +1,4 @@
-use crate::errors::{CannotDo2, ErrorWithRange};
+use crate::errors::{ErrorWithRange, InvalidBinaryOperation};
 use crate::instruction::bin_op::concat::Concat;
 use crate::instruction::local_variable::LocalVariables;
 use crate::instruction::panic::Panic;
@@ -42,7 +42,7 @@ impl Add {
             return Concat { lhs, rhs }.into();
         }
         if !Self::can_be_used(lhs_rt.clone(), rhs_rt.clone()) {
-            let error = CannotDo2 {
+            let error = InvalidBinaryOperation {
                 lhs: lhs_rt,
                 op: BinOperator::Add,
                 rhs: rhs_rt,
@@ -96,7 +96,7 @@ mod tests {
 
     use crate::{
         self as simplesl, BinOperator, Code, Interpreter,
-        errors::CannotDo2,
+        errors::InvalidBinaryOperation,
         instruction::bin_op::add::Add,
         test::{parse_unwrap_errors, parse_unwrap_first_error},
         variable::{Type, Variable},
@@ -127,7 +127,7 @@ mod tests {
     fn test_add_array_to_scalar_fails() {
         assert_eq!(
             parse_unwrap_first_error(r#"[4, 5, 6] + 5"#),
-            CannotDo2 {
+            InvalidBinaryOperation {
                 lhs: var_type!([int]),
                 op: BinOperator::Add,
                 rhs: var_type!(int)
@@ -136,7 +136,7 @@ mod tests {
         );
         assert_eq!(
             parse_unwrap_first_error(r#"[4.5, 5.7, 6.0] + 3.3"#),
-            CannotDo2 {
+            InvalidBinaryOperation {
                 lhs: var_type!([float]),
                 op: BinOperator::Add,
                 rhs: var_type!(float)
@@ -149,7 +149,7 @@ mod tests {
     fn test_add_string_and_array_fails() {
         assert_eq!(
             parse_unwrap_first_error(r#""7" + ["a", "aaa"]"#),
-            CannotDo2 {
+            InvalidBinaryOperation {
                 lhs: var_type!(string),
                 op: BinOperator::Add,
                 rhs: var_type!([string])
@@ -158,7 +158,7 @@ mod tests {
         );
         assert_eq!(
             parse_unwrap_first_error(r#"["a", "aaa"]+"3""#),
-            CannotDo2 {
+            InvalidBinaryOperation {
                 lhs: var_type!([string]),
                 op: BinOperator::Add,
                 rhs: var_type!(string)
@@ -171,7 +171,7 @@ mod tests {
     fn test_add_different_numeric_types_fails() {
         assert_eq!(
             parse_unwrap_first_error("4+4.5"),
-            CannotDo2 {
+            InvalidBinaryOperation {
                 lhs: var_type!(int),
                 op: BinOperator::Add,
                 rhs: var_type!(float)
@@ -184,7 +184,7 @@ mod tests {
     fn test_add_strings_and_numbers_fails() {
         assert_eq!(
             parse_unwrap_first_error(r#""4"+4.5"#),
-            CannotDo2 {
+            InvalidBinaryOperation {
                 lhs: var_type!(string),
                 op: BinOperator::Add,
                 rhs: var_type!(float)
@@ -193,7 +193,7 @@ mod tests {
         );
         assert_eq!(
             parse_unwrap_first_error(r#""4"+4"#),
-            CannotDo2 {
+            InvalidBinaryOperation {
                 lhs: var_type!(string),
                 op: BinOperator::Add,
                 rhs: var_type!(int)
@@ -206,7 +206,7 @@ mod tests {
     fn test_add_array_and_float_fails() {
         assert_eq!(
             parse_unwrap_first_error(r#"[4]+4.5"#),
-            CannotDo2 {
+            InvalidBinaryOperation {
                 lhs: var_type!([int]),
                 op: BinOperator::Add,
                 rhs: var_type!(float)
@@ -215,7 +215,7 @@ mod tests {
         );
         assert_eq!(
             parse_unwrap_first_error(r#"[4, 5.5]+4.5"#),
-            CannotDo2 {
+            InvalidBinaryOperation {
                 lhs: var_type!([int | float]),
                 op: BinOperator::Add,
                 rhs: var_type!(float)
@@ -228,7 +228,7 @@ mod tests {
     fn test_add_int_float_float() {
         assert_eq!(
             parse_unwrap_errors("4+5.5+5.5"),
-            Vec::from([CannotDo2 {
+            Vec::from([InvalidBinaryOperation {
                 lhs: var_type!(int),
                 op: BinOperator::Add,
                 rhs: var_type!(float)
@@ -242,13 +242,13 @@ mod tests {
         assert_eq!(
             parse_unwrap_errors(r#"(4+5.5)+(5.5+"")"#),
             Vec::from([
-                CannotDo2 {
+                InvalidBinaryOperation {
                     lhs: var_type!(int),
                     op: BinOperator::Add,
                     rhs: var_type!(float)
                 }
                 .into(),
-                CannotDo2 {
+                InvalidBinaryOperation {
                     lhs: var_type!(float),
                     op: BinOperator::Add,
                     rhs: var_type!(string)
@@ -263,7 +263,7 @@ mod tests {
         assert_eq!(
             parse_unwrap_errors("[1] + (2 + 3.0) + [4]"),
             vec![
-                CannotDo2 {
+                InvalidBinaryOperation {
                     lhs: var_type!(int),
                     op: BinOperator::Add,
                     rhs: var_type!(float)
@@ -274,7 +274,7 @@ mod tests {
         assert_eq!(
             parse_unwrap_errors("1 + (2 + 3.0) + 4"),
             vec![
-                CannotDo2 {
+                InvalidBinaryOperation {
                     lhs: var_type!(int),
                     op: BinOperator::Add,
                     rhs: var_type!(float)
@@ -285,13 +285,13 @@ mod tests {
         assert_eq!(
             parse_unwrap_errors("(2 + 3.0) + [4] + 5"),
             vec![
-                CannotDo2 {
+                InvalidBinaryOperation {
                     lhs: var_type!(int),
                     op: BinOperator::Add,
                     rhs: var_type!(float)
                 }
                 .into(),
-                CannotDo2 {
+                InvalidBinaryOperation {
                     lhs: var_type!([int]),
                     op: BinOperator::Add,
                     rhs: var_type!(int)

@@ -9,7 +9,7 @@ pub fn create_from_instructions(lhs: Instruction, rhs: Instruction) -> Instructi
 mod tests {
     use crate::{
         self as simplesl, BinOperator, Code, Interpreter,
-        errors::CannotDo2,
+        errors::InvalidBinaryOperation,
         test::{parse_unwrap_errors, parse_unwrap_first_error},
         variable::{Type, Variable},
     };
@@ -30,7 +30,7 @@ mod tests {
     fn subtract_float_from_int() {
         assert_eq!(
             parse_unwrap_first_error("4-1.0"),
-            CannotDo2 {
+            InvalidBinaryOperation {
                 lhs: Type::Int,
                 op: OP,
                 rhs: Type::Float
@@ -44,7 +44,7 @@ mod tests {
         assert_eq!(
             parse_unwrap_errors("4-1.0-5.5"),
             vec![
-                CannotDo2 {
+                InvalidBinaryOperation {
                     lhs: Type::Int,
                     op: OP,
                     rhs: Type::Float

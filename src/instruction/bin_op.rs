@@ -14,7 +14,7 @@ use super::{
 };
 use crate::{
     self as simplesl, BinOperator, Interpreter,
-    errors::{CannotDo2, ErrorWithRange},
+    errors::{ErrorWithRange, InvalidBinaryOperation},
     instruction::{
         BaseInstruction,
         bin_op::{
@@ -225,7 +225,7 @@ impl Instruction {
         let lhs_type = lhs.return_type();
         let rhs_type = rhs.return_type();
         if !can_be_used(&lhs_type, &rhs_type, op) {
-            let error = CannotDo2 {
+            let error = InvalidBinaryOperation {
                 lhs: lhs_type,
                 op,
                 rhs: rhs_type,

@@ -1,6 +1,6 @@
 use crate::{
     BinOperator, Interpreter,
-    errors::{CannotDo2, ErrorWithRange},
+    errors::{ErrorWithRange, InvalidBinaryOperation},
     instruction::{
         BaseInstruction, Exec, ExecResult, InstructionWithRange,
         bin_op::{add::Add, assign::concat::AssignConcat},
@@ -32,7 +32,7 @@ impl AssignAdd {
             return AssignConcat::create_instruction(lhs, rhs, errors);
         }
         if !Self::can_be_used(&lhs_rt, &rhs_rt) {
-            let error = CannotDo2 {
+            let error = InvalidBinaryOperation {
                 lhs: lhs_rt,
                 op: BinOperator::AssignAdd,
                 rhs: rhs_rt,
