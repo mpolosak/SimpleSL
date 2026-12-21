@@ -1,16 +1,17 @@
 use crate::{
+    Error, Interpreter,
     errors::{
-        CannotDetermineParams, ErrorWithRange, NotAFunction, WrongArgument, WrongNumberOfArguments,
+        ErrorWithRange, NotAFunction, UnknownFunctionParameters, WrongArgument,
+        WrongNumberOfArguments,
     },
     function::{Function as VarFunc, Param, Params},
     instruction::{
+        BaseInstruction, Exec, ExecResult, Instruction, InstructionWithRange, Recreate,
         local_variable::LocalVariables, panic::Panic, parsing_context::ParsingContext,
-        tuple::Tuple, BaseInstruction, Exec, ExecResult, Instruction, InstructionWithRange,
-        Recreate,
+        tuple::Tuple,
     },
     range_from_2_ranges, range_from_pest_span,
     variable::{ReturnType, Type, Typed, Variable},
-    Error, Interpreter,
 };
 use pest::iterators::Pair;
 use simplesl_parser::Rule;
@@ -56,7 +57,11 @@ impl FunctionCall {
                 return Panic.into();
             }
             let Some(params) = f_type.params() else {
-                let error = CannotDetermineParams { ident }.into();
+                let error = UnknownFunctionParameters {
+                    ident,
+                    function_type: f_type.clone(),
+                }
+                .into();
                 let span = function.range;
                 errors.push(ErrorWithRange { error, range: span });
                 let args = Tuple {

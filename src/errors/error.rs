@@ -84,7 +84,7 @@ pub enum Error {
     #[display("Break outside loop")]
     BreakOutsideLoop,
     #[from]
-    CannotDetermineParams(CannotDetermineParams),
+    UnknownFunctionParameters(UnknownFunctionParameters),
     #[from]
     CannotReduce(CannotReduce),
     #[display("Continue outside loop")]
@@ -161,6 +161,7 @@ impl Error {
             Error::InvalidMutInitialization(error) => error.short_message().to_string(),
             Error::InvalidArrayLength(error) => error.short_message().to_string(),
             Error::InvalidUnaryOperation(error) => error.short_message().to_string(),
+            Error::UnknownFunctionParameters(error) => error.short_message().to_string(),
             _ => self.to_string(),
         }
     }
@@ -198,6 +199,10 @@ impl Error {
             Error::InvalidUnaryOperation(error) => Some(format!(
                 "cannot apply operator `{}` to `{}` ({})",
                 error.op, error.ins, error.given,
+            )),
+            Error::UnknownFunctionParameters(error) => Some(format!(
+                "parameters of function `{}` cannot be determined from type {}",
+                error.ident, error.function_type
             )),
             _ => None,
         }
@@ -300,6 +305,12 @@ impl Error {
                 "Possible fix: change the operand type or use a unary operator that supports this type"
                     .to_string(),
             ],
+            Error::UnknownFunctionParameters(error) => vec![
+                format!(
+                    "The type of function `{}` is {}, and its overload parameter types cannot be combined unambiguously",
+                    error.ident, error.function_type
+                ),
+            ],
             _ => vec![],
         }
     }
@@ -328,7 +339,7 @@ impl PartialEq for Error {
             | (Self::Parsing(l0), Self::Parsing(r0))
             | (Self::IntegerOverflow(l0), Self::IntegerOverflow(r0))
             | (Self::NotAFunction(l0), Self::NotAFunction(r0))
-            | (Self::CannotDetermineParams(l0), Self::CannotDetermineParams(r0))
+            | (Self::UnknownFunctionParameters(l0), Self::UnknownFunctionParameters(r0))
             | (Self::CannotReduce(l0), Self::CannotReduce(r0))
             | (Self::SelfContradictoryPattern(l0), Self::SelfContradictoryPattern(r0))
             | (Self::WrongType(l0), Self::WrongType(r0))
@@ -373,9 +384,16 @@ impl fmt::Display for MatchNotCovered {
 }
 
 #[derive(Debug, PartialEq, Eq, Display)]
-#[display("Cannot determine params of function {ident}")]
-pub struct CannotDetermineParams {
+#[display("Cannot determine parameter types for function {ident} with type {function_type}")]
+pub struct UnknownFunctionParameters {
     pub ident: Arc<str>,
+    pub function_type: Type,
+}
+
+impl UnknownFunctionParameters {
+    pub fn short_message(&self) -> &'static str {
+        "Unknown function parameters"
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, Display)]
@@ -641,6 +659,30 @@ mod tests {
     use super::*;
     use crate as simplesl;
     use simplesl_macros::var_type;
+
+    #[test]
+    fn unknown_function_parameters_has_diagnostic_details() {
+        let function_type = var_type!((int) -> int | (int | float, float | string) -> #None);
+        let error = UnknownFunctionParameters {
+            ident: "f".into(),
+            function_type,
+        };
+
+        assert!(
+            error
+                .to_string()
+                .contains("Cannot determine parameter types")
+        );
+
+        let error = Error::from(error);
+        assert_eq!(error.short_message(), "Unknown function parameters");
+        assert_eq!(error.notes().len(), 1);
+
+        let diagnostic = error.diagnostic(20..21);
+        assert_eq!(diagnostic.message, "Unknown function parameters");
+        assert_eq!(diagnostic.labels.len(), 1);
+        assert_eq!(diagnostic.notes.len(), 1);
+    }
 
     #[test]
     fn invalid_unary_operation_has_diagnostic_details() {
