@@ -20,7 +20,7 @@ fn main() -> ExitCode {
     )
 }
 
-fn run_shell() -> Result<(), ReadlineError> {
+fn run_shell() -> Result<(), Box<dyn std::error::Error>> {
     let mut interpreter = Interpreter::with_stdlib();
     let mut rl = DefaultEditor::new()?;
     loop {
@@ -28,10 +28,11 @@ fn run_shell() -> Result<(), ReadlineError> {
         let line = match readline {
             Ok(line) => line,
             Err(ReadlineError::Interrupted | ReadlineError::Eof) => return Ok(()),
-            Err(err) => return Err(err),
+            Err(err) => return Err(Box::new(err)),
         };
         rl.add_history_entry(&line)?;
-        if let Some(variable) = parse_exec_print_error(&mut interpreter, Source::new("REPL", line)) {
+        if let Some(variable) = parse_exec_print_error(&mut interpreter, Source::new("REPL", line))?
+        {
             println!("{variable:?}")
         }
     }
@@ -42,17 +43,29 @@ fn run_from_file(path: String) -> ExitCode {
         return ExitCode::FAILURE;
     };
     let mut interpreter = Interpreter::with_stdlib();
-    if parse_exec_print_error(&mut interpreter, source).is_some() {
-        return ExitCode::SUCCESS;
+    match parse_exec_print_error(&mut interpreter, source) {
+        Ok(Some(_)) => ExitCode::SUCCESS,
+        Ok(None) => ExitCode::FAILURE,
+        Err(error) => {
+            eprintln!("Failed to report diagnostic: {error}");
+            ExitCode::FAILURE
+        }
     }
-    ExitCode::FAILURE
 }
 
-fn parse_exec_print_error(interpreter: &mut Interpreter, source: Source) -> Option<Variable> {
-    let code = Code::parse(interpreter, source)
-        .inspect_err(|error| error.report())
-        .ok()?;
-    code.exec_unscoped(interpreter)
+fn parse_exec_print_error(
+    interpreter: &mut Interpreter,
+    source: Source,
+) -> Result<Option<Variable>, codespan_reporting::files::Error> {
+    let code = match Code::parse(interpreter, source) {
+        Ok(code) => code,
+        Err(error) => {
+            error.report()?;
+            return Ok(None);
+        }
+    };
+    Ok(code
+        .exec_unscoped(interpreter)
         .inspect_err(|error| eprintln!("{error}"))
-        .ok()
+        .ok())
 }

@@ -1,7 +1,7 @@
 use crate::{BinOperator, Source, function::Param, unary_operator::UnaryOperator, variable::Type};
 use codespan_reporting::{
     diagnostic::{Diagnostic, Label},
-    files::SimpleFile,
+    files::{Error as FilesError, SimpleFile},
     term::{
         self,
         termcolor::{ColorChoice, StandardStream},
@@ -28,14 +28,15 @@ pub struct ErrorsWithSource {
 impl std::error::Error for ErrorsWithSource {}
 
 impl ErrorsWithSource {
-    pub fn report(&self) {
+    pub fn report(&self) -> Result<(), FilesError> {
         let file = SimpleFile::new(
             self.source.name().unwrap_or("default"),
             self.source.content(),
         );
         for error in self.errors.iter() {
-            error.report(&file);
+            error.report(&file)?;
         }
+        Ok(())
     }
 }
 
@@ -47,20 +48,19 @@ pub struct ErrorWithRange {
 }
 
 impl ErrorWithRange {
-    fn report(&self, file: &SimpleFile<&str, &str>) {
+    fn report(&self, file: &SimpleFile<&str, &str>) -> Result<(), FilesError> {
         if let Error::ErrorsWithSource(error) = &self.error {
-            error.report();
-            return;
+            return error.report();
         }
 
         let diagnostic = Diagnostic::error()
             .with_message(self.error.to_string())
             .with_label(Label::primary((), self.range.clone()));
 
-        let writer = StandardStream::stderr(ColorChoice::Always);
+        let writer = StandardStream::stderr(ColorChoice::Auto);
         let config = codespan_reporting::term::Config::default();
 
-        term::emit_to_write_style(&mut writer.lock(), &config, file, &diagnostic).unwrap();
+        term::emit_to_write_style(&mut writer.lock(), &config, file, &diagnostic)
     }
 }
 
