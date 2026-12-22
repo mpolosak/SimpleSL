@@ -105,7 +105,7 @@ pub enum Error {
     #[from]
     CannotBeParsed(CannotBeParsed),
     #[from]
-    CannotIndexInto(CannotIndexInto),
+    InvalidIndexOperand(InvalidIndexOperand),
     #[from]
     CannotTupleAccess(CannotTupleAccess),
     #[from]
@@ -173,6 +173,7 @@ impl Error {
             Error::InvalidTupleIndex(error) => error.short_message().to_string(),
             Error::InvalidCondition(error) => error.short_message().to_string(),
             Error::MissingStructField(error) => error.short_message().to_string(),
+            Error::InvalidIndexOperand(error) => error.short_message().to_string(),
             _ => self.to_string(),
         }
     }
@@ -229,6 +230,10 @@ impl Error {
             Error::MissingStructField(error) => Some(format!(
                 "struct field `{}` does not exist on '{}'",
                 error.field_ident, error.struct_ident
+            )),
+            Error::InvalidIndexOperand(error) => Some(format!(
+                "cannot index into `{}` ({})",
+                error.ins, error.var_type
             )),
             _ => None,
         }
@@ -382,6 +387,9 @@ impl Error {
                 "Possible fix: use an existing field name"
                     .to_string(),
             ],
+            Error::InvalidIndexOperand(_) => vec![
+                "Indexing requires a string or array value".to_string(),
+            ],
             Error::InvalidCondition(error) => vec![
                 format!(
                     "Condition `{}` has type {}, but control-flow conditions must have type bool",
@@ -413,7 +421,7 @@ impl PartialEq for Error {
         match_any! { (self, other),
             (Self::VariableDoesntExist(l0), Self::VariableDoesntExist(r0))
             | (Self::CannotBeParsed(l0), Self::CannotBeParsed(r0))
-            | (Self::CannotIndexInto(l0), Self::CannotIndexInto(r0))
+            | (Self::InvalidIndexOperand(l0), Self::InvalidIndexOperand(r0))
             | (Self::CannotIndexWith(l0), Self::CannotIndexWith(r0))
             | (Self::Parsing(l0), Self::Parsing(r0))
             | (Self::IntegerOverflow(l0), Self::IntegerOverflow(r0))
@@ -731,9 +739,16 @@ pub struct CannotBeParsed {
 }
 
 #[derive(Debug, PartialEq, Eq, Display)]
-#[display("Cannot index into value of type {var_type}")]
-pub struct CannotIndexInto {
+#[display("Cannot index into `{ins}` of type {var_type}; indexing requires string or array")]
+pub struct InvalidIndexOperand {
+    pub ins: Arc<str>,
     pub var_type: Type,
+}
+
+impl InvalidIndexOperand {
+    pub fn short_message(&self) -> &'static str {
+        "Invalid indexing operand"
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, Display)]
@@ -778,6 +793,33 @@ mod tests {
     use super::*;
     use crate as simplesl;
     use simplesl_macros::var_type;
+
+    #[test]
+    fn invalid_index_operand_has_diagnostic_details() {
+        let error = InvalidIndexOperand {
+            ins: "(1, 2)".into(),
+            var_type: var_type!((int, int)),
+        };
+
+        assert!(
+            error
+                .to_string()
+                .contains("indexing requires string or array")
+        );
+
+        let error = Error::from(error);
+        assert_eq!(error.short_message(), "Invalid indexing operand");
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("cannot index into `(1, 2)` ((int, int))")
+        );
+        assert_eq!(error.notes().len(), 1);
+
+        let diagnostic = error.diagnostic(0..6);
+        assert_eq!(diagnostic.message, "Invalid indexing operand");
+        assert_eq!(diagnostic.labels.len(), 1);
+        assert_eq!(diagnostic.notes.len(), 1);
+    }
 
     #[test]
     fn missing_struct_field_has_diagnostic_details() {

@@ -1,7 +1,7 @@
 use super::{ExecResult, Instruction, InstructionWithRange, local_variable::LocalVariables};
 use crate::{
     Interpreter,
-    errors::{CannotIndexInto, CannotIndexWith, ErrorWithRange},
+    errors::{CannotIndexWith, ErrorWithRange, InvalidIndexOperand},
     instruction::{BaseInstruction, Exec, Recreate, parsing_context::ParsingContext},
     stdlib::operators::at,
     variable::{ReturnType, Type},
@@ -23,14 +23,19 @@ pub fn create(
 ) -> Instruction {
     let pair = index.into_inner().next().unwrap();
     let index = InstructionWithRange::new_expression(pair, parsing_context, errors);
+    let operand_range = instruction.range.clone();
+    let operand = parsing_context.slice(operand_range.clone()).into();
     let instruction_return_type = instruction.return_type();
     if !instruction_return_type.can_be_indexed() {
-        let error = CannotIndexInto {
+        let error = InvalidIndexOperand {
+            ins: operand,
             var_type: instruction_return_type,
         }
         .into();
-        let span = instruction.range;
-        errors.push(ErrorWithRange { error, range: span });
+        errors.push(ErrorWithRange {
+            error,
+            range: operand_range,
+        });
     }
     if !index.return_type().matches(&Type::Int) {
         let range = index.range;
@@ -76,7 +81,7 @@ impl ReturnType for At {
 mod tests {
     use crate::{
         self as simplesl, Code, Error, ExecError, Interpreter,
-        errors::{CannotIndexInto, CannotIndexWith},
+        errors::{CannotIndexWith, InvalidIndexOperand},
         variable::Variable,
     };
     use simplesl_macros::var_type;
@@ -157,8 +162,9 @@ mod tests {
     fn at_rejects_indexing_into_tuple() {
         assert_eq!(
             parse_unwrap_first_error("(45, 5.5, false)[2]"),
-            CannotIndexInto {
-                var_type: var_type!((int, float, bool))
+            InvalidIndexOperand {
+                ins: "(45, 5.5, false)".into(),
+                var_type: var_type!((int, float, bool)),
             }
             .into()
         )
@@ -169,8 +175,9 @@ mod tests {
         assert_eq!(
             parse_unwrap_errors("true[#None]"),
             vec![
-                CannotIndexInto {
-                    var_type: var_type!(bool)
+                InvalidIndexOperand {
+                    ins: "true".into(),
+                    var_type: var_type!(bool),
                 }
                 .into(),
                 CannotIndexWith {
@@ -186,8 +193,9 @@ mod tests {
         assert_eq!(
             parse_unwrap_errors("(45, 4.5)[0][0]"),
             vec![
-                CannotIndexInto {
-                    var_type: var_type!((int, float))
+                InvalidIndexOperand {
+                    ins: "(45, 4.5)".into(),
+                    var_type: var_type!((int, float)),
                 }
                 .into()
             ]
@@ -195,8 +203,9 @@ mod tests {
         assert_eq!(
             parse_unwrap_errors("(45, 4.5)[0][0.0]"),
             vec![
-                CannotIndexInto {
-                    var_type: var_type!((int, float))
+                InvalidIndexOperand {
+                    ins: "(45, 4.5)".into(),
+                    var_type: var_type!((int, float)),
                 }
                 .into(),
                 CannotIndexWith { ins: "0.0".into() }.into()
