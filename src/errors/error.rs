@@ -175,6 +175,7 @@ impl Error {
             Error::MissingStructField(error) => error.short_message().to_string(),
             Error::InvalidIndexOperand(error) => error.short_message().to_string(),
             Error::InvalidIndexType(error) => error.short_message().to_string(),
+            Error::NotAFunction(error) => error.short_message().to_string(),
             _ => self.to_string(),
         }
     }
@@ -239,6 +240,10 @@ impl Error {
             Error::InvalidIndexType(error) => Some(format!(
                 "index `{}` has type {}; expected int",
                 error.ins, error.given_type
+            )),
+            Error::NotAFunction(error) => Some(format!(
+                "`{}` has type {}, which is not a function",
+                error.ins, error.value_type
             )),
             _ => None,
         }
@@ -409,6 +414,12 @@ impl Error {
             ],
             Error::InvalidIndexOperand(_) => vec![
                 "Indexing requires a string or array value".to_string(),
+            ],
+            Error::NotAFunction(error) => vec![
+                format!(
+                    "Only values with a function type can be called; `{}` has type {}",
+                    error.ins, error.value_type
+                ),
             ],
             Error::InvalidCondition(error) => vec![
                 format!(
@@ -812,9 +823,16 @@ pub struct SelfContradictoryPattern {
 }
 
 #[derive(Debug, PartialEq, Eq, Display)]
-#[display("Cannot call {ins}. It is not a function")]
+#[display("Cannot call `{ins}` of type {value_type}; a function value is required")]
 pub struct NotAFunction {
     pub ins: Arc<str>,
+    pub value_type: Type,
+}
+
+impl NotAFunction {
+    pub fn short_message(&self) -> &'static str {
+        "Value is not a function"
+    }
 }
 
 #[cfg(test)]
@@ -822,6 +840,29 @@ mod tests {
     use super::*;
     use crate as simplesl;
     use simplesl_macros::var_type;
+
+    #[test]
+    fn not_a_function_has_diagnostic_details() {
+        let error = NotAFunction {
+            ins: "count".into(),
+            value_type: Type::Int,
+        };
+
+        assert!(error.to_string().contains("of type int"));
+
+        let error = Error::from(error);
+        assert_eq!(error.short_message(), "Value is not a function");
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("`count` has type int, which is not a function")
+        );
+        assert_eq!(error.notes().len(), 1);
+
+        let diagnostic = error.diagnostic(0..5);
+        assert_eq!(diagnostic.message, "Value is not a function");
+        assert_eq!(diagnostic.labels.len(), 1);
+        assert_eq!(diagnostic.notes.len(), 1);
+    }
 
     #[test]
     fn invalid_index_type_has_diagnostic_details() {

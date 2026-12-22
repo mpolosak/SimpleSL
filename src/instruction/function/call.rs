@@ -51,7 +51,11 @@ impl FunctionCall {
         } else {
             let f_type = function.return_type();
             if !f_type.is_function() {
-                let error = NotAFunction { ins: ident.clone() }.into();
+                let error = NotAFunction {
+                    ins: ident.clone(),
+                    value_type: f_type,
+                }
+                .into();
                 let range = function.range;
                 errors.push(ErrorWithRange { error, range });
                 return Panic.into();
