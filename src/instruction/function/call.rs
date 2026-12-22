@@ -78,11 +78,17 @@ impl FunctionCall {
                 }
                 .into();
             };
+            let param_names = f_type
+                .param_names()
+                .unwrap_or_else(|| std::iter::repeat_n(None, params.len()).collect());
             let params = params
                 .iter()
                 .enumerate()
                 .map(|(i, var_type)| Param {
-                    name: format!("#{i}").into(),
+                    name: param_names
+                        .get(i)
+                        .and_then(Clone::clone)
+                        .unwrap_or_else(|| format!("#{i}").into()),
                     var_type: var_type.clone(),
                 })
                 .collect();
@@ -206,5 +212,54 @@ fn check_args_with_params(
             .into();
             errors.push(ErrorWithRange { error, range });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Code, Error, Interpreter};
+
+    #[test]
+    fn named_function_type_parameter_is_used_in_argument_error() {
+        let script = "f: (value: string) -> int = (actual: string) -> int { return 1 }\nf(45)";
+        let error = Code::parse(&Interpreter::without_stdlib(), script)
+            .expect_err("int is not a valid argument for f")
+            .errors
+            .remove(0)
+            .error;
+
+        let Error::WrongArgument(error) = error else {
+            panic!("expected a wrong-argument diagnostic, got {error:?}");
+        };
+        assert_eq!(error.param.name.as_ref(), "value");
+    }
+
+    #[test]
+    fn stdlib_function_type_preserves_parameter_name() {
+        let error = Code::parse(&Interpreter::with_stdlib(), "std.len(45)")
+            .expect_err("int is not a valid argument for std.len")
+            .errors
+            .remove(0)
+            .error;
+
+        let Error::WrongArgument(error) = error else {
+            panic!("expected a wrong-argument diagnostic");
+        };
+        assert_eq!(error.param.name.as_ref(), "variable");
+    }
+
+    #[test]
+    fn language_function_preserves_parameter_name() {
+        let script = "(value: string) -> int { return 1 }(45)";
+        let error = Code::parse(&Interpreter::without_stdlib(), script)
+            .expect_err("int is not a valid argument for the function")
+            .errors
+            .remove(0)
+            .error;
+
+        let Error::WrongArgument(error) = error else {
+            panic!("expected a wrong-argument diagnostic");
+        };
+        assert_eq!(error.param.name.as_ref(), "value");
     }
 }

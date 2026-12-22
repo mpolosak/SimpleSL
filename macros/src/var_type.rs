@@ -47,25 +47,40 @@ fn type_token_from_pair(pair: Pair<Rule>) -> TokenStream2 {
         }
         Rule::function_type_ident => {
             let mut pairs = pair.into_inner();
-            let params = type_token_from_pair(pairs.next().unwrap());
+            let params_pair = pairs.next().unwrap();
+            let (params, param_names) = if params_pair.as_rule() == Rule::function_type_params_ident
+            {
+                function_type_params_tokens(params_pair)
+            } else {
+                let params = type_token_from_pair(params_pair);
+                (
+                    params,
+                    quote!(
+                        std::iter::repeat_n(None, params.len())
+                            .collect::<std::sync::Arc<[Option<std::sync::Arc<str>>]>>()
+                    ),
+                )
+            };
             let return_type = pairs.next().map(type_token_from_pair).unwrap();
-            quote!(simplesl::variable::Type::Function(
-                simplesl::variable::FunctionType {
-                    params: #params,
-                    return_type: #return_type
-                }.into()
-            ))
+            quote!({
+                let params: std::sync::Arc<[simplesl::variable::Type]> = #params;
+                let param_names: std::sync::Arc<[Option<std::sync::Arc<str>>]> = #param_names;
+                simplesl::variable::Type::Function(
+                    simplesl::variable::FunctionType {
+                        params,
+                        param_names,
+                        return_type: #return_type
+                    }.into()
+                )
+            })
         }
         Rule::ident => {
             let ident = format_ident!("{}", pair.as_str());
             quote!(#ident)
         }
         Rule::function_type_params_ident => {
-            let elements = pair
-                .into_inner()
-                .map(type_token_from_pair)
-                .reduce(|acc, curr| quote!(#acc, # curr));
-            quote!([#elements].into())
+            let (types, names) = function_type_params_tokens(pair);
+            quote!((#types, #names))
         }
         Rule::mut_type_ident => {
             let return_type = pair.into_inner().next().map(type_token_from_pair).unwrap();
@@ -100,4 +115,24 @@ fn type_token_from_pair(pair: Pair<Rule>) -> TokenStream2 {
         }
         rule => unexpected!(rule),
     }
+}
+
+fn function_type_params_tokens(pair: Pair<Rule>) -> (TokenStream2, TokenStream2) {
+    let (types, names): (Vec<_>, Vec<_>) = pair
+        .into_inner()
+        .map(|param| {
+            let mut inner = param.into_inner();
+            let first = inner.next().unwrap();
+            if let Some(var_type) = inner.next() {
+                let name = first.as_str();
+                (
+                    type_token_from_pair(var_type),
+                    quote!(Some(std::sync::Arc::<str>::from(#name))),
+                )
+            } else {
+                (type_token_from_pair(first), quote!(None))
+            }
+        })
+        .unzip();
+    (quote!([#(#types),*].into()), quote!([#(#names),*].into()))
 }

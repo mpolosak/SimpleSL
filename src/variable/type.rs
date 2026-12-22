@@ -44,7 +44,8 @@ pub enum Type {
     Never,
 }
 
-pub(crate) static ITERATOR_TYPE: LazyLock<Type> = LazyLock::new(|| var_type!(() -> (#Some(any) | #None)));
+pub(crate) static ITERATOR_TYPE: LazyLock<Type> =
+    LazyLock::new(|| var_type!(() -> (#Some(any) | #None)));
 
 static EMPTY_STRUCT_TYPE: LazyLock<Type> = LazyLock::new(|| var_type!(struct{}));
 
@@ -152,7 +153,17 @@ impl Type {
                 let params = zip(fn1.params.iter().cloned(), fn2.params.iter().cloned())
                     .map(|(type1, type2)| type1.concat(type2))
                     .collect();
-                var_type!(params -> return_type)
+                let param_names = zip(fn1.param_names.iter(), fn2.param_names.iter())
+                    .map(|(name1, name2)| name1.clone().or_else(|| name2.clone()))
+                    .collect();
+                Type::Function(
+                    FunctionType {
+                        params,
+                        param_names,
+                        return_type,
+                    }
+                    .into(),
+                )
             }
             _ => Type::Never,
         }
@@ -210,6 +221,32 @@ impl Type {
                     Some(
                         zip(acc.iter(), curr.iter())
                             .map(|(type1, type2)| type1.conjoin(type2))
+                            .collect(),
+                    )
+                })
+            }
+            _ => None,
+        }
+    }
+
+    pub fn param_names(&self) -> Option<Arc<[Option<Arc<str>>]>> {
+        match self {
+            Type::Function(function) => Some(function.param_names.clone()),
+            Type::Multi(multi) => {
+                let mut iter = multi.iter();
+                let first = iter.next()?.param_names()?;
+                iter.map(Self::param_names).try_fold(first, |acc, curr| {
+                    let curr = curr?;
+                    if acc.len() != curr.len() {
+                        return None;
+                    }
+                    Some(
+                        zip(acc.iter(), curr.iter())
+                            .map(
+                                |(name1, name2)| {
+                                    if name1 == name2 { name1.clone() } else { None }
+                                },
+                            )
                             .collect(),
                     )
                 })
@@ -522,12 +559,14 @@ mod tests {
         assert_eq!("!", Type::Never.to_string());
         let f = FunctionType {
             params: [].into(),
+            param_names: [].into(),
             return_type: Type::none(),
         };
         assert_eq!(f.to_string(), Type::Function(f.into()).to_string());
         let f = Type::Function(
             FunctionType {
                 params: [Type::Int, Type::Float].into(),
+                param_names: [None, None].into(),
                 return_type: Type::Int | Type::String,
             }
             .into(),
@@ -550,6 +589,7 @@ mod tests {
         assert!(r == "(int, string)|float" || r == "float|(int, string)");
         let r = (FunctionType {
             params: [Type::String, Type::Int | Type::Float].into(),
+            param_names: [None, None].into(),
             return_type: Type::Int,
         } | Type::String)
             .to_string();
@@ -574,6 +614,7 @@ mod tests {
             Type::from_str("()->#None"),
             Ok(FunctionType {
                 params: [].into(),
+                param_names: [].into(),
                 return_type: Type::none()
             }
             .into())
@@ -582,6 +623,7 @@ mod tests {
             Type::from_str("(string, int|float)->(int|string)"),
             Ok(FunctionType {
                 params: [Type::String, Type::Int | Type::Float].into(),
+                param_names: [None, None].into(),
                 return_type: Type::Int | Type::String
             }
             .into())
@@ -618,6 +660,7 @@ mod tests {
             Type::from_str("(string, int|float)->int|string"),
             Ok(FunctionType {
                 params: [Type::String, Type::Int | Type::Float].into(),
+                param_names: [None, None].into(),
                 return_type: Type::Int
             } | Type::String)
         );
@@ -627,6 +670,23 @@ mod tests {
             Ok(Type::Array(Type::Any.into()))
         );
         assert_eq!(Type::from_str("!"), Ok(Type::Never))
+    }
+
+    #[test]
+    fn function_type_parameter_names_are_optional_and_preserved() {
+        let named = Type::from_str("(value: int, string)->bool").unwrap();
+        assert_eq!(
+            named.param_names(),
+            Some([Some("value".into()), None].into())
+        );
+        assert_eq!(
+            var_type!((value: int, string)->bool).param_names(),
+            Some([Some("value".into()), None].into())
+        );
+        assert_eq!(
+            Type::from_str("(int, string)->bool").unwrap().param_names(),
+            Some([None, None].into())
+        );
     }
 
     #[test]

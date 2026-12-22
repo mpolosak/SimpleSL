@@ -3,12 +3,11 @@ mod param;
 pub(crate) use self::body::Body;
 pub use self::param::{Param, Params};
 use crate::{
-    self as simplesl, Code, Error, ExecError, Interpreter,
+    Code, Error, ExecError, Interpreter,
     instruction::{Exec, ExecStop, function::call::FunctionCall, r#return::Return},
     variable::{FunctionType, ReturnType, Type, Typed, Variable},
 };
 use derive_more::Display;
-use simplesl_macros::var_type;
 use std::{iter::zip, sync::Arc};
 
 #[derive(Clone, Debug, Display)]
@@ -40,9 +39,13 @@ impl Function {
             .iter()
             .cloned()
             .enumerate()
-            .map(|(i, var_type)| Param {
-                name: format!("p{i}").into(),
-                var_type,
+            .map(|(i, var_type)| {
+                let name = fn_type
+                    .param_names
+                    .get(i)
+                    .and_then(Clone::clone)
+                    .unwrap_or_else(|| format!("p{i}").into());
+                Param { name, var_type }
             })
             .collect();
         let returned = Variable::of_type(&fn_type.return_type)?;
@@ -88,13 +91,7 @@ impl Function {
 
 impl Typed for Function {
     fn as_type(&self) -> Type {
-        let params = self
-            .params
-            .iter()
-            .map(|Param { name: _, var_type }| var_type.clone())
-            .collect();
-        let return_type = self.return_type.clone();
-        var_type!(params -> return_type)
+        Type::Function(FunctionType::from_params(&self.params, self.return_type.clone()).into())
     }
 }
 

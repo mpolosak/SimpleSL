@@ -1,19 +1,18 @@
 pub mod call;
 use crate::{
-    self as simplesl,
     errors::{ErrorWithRange, MissingReturn},
     function::{Body, Function as VarFunc, Param, Params},
     instruction::{
+        BaseInstruction, Exec, ExecResult, Instruction, Recreate,
         local_variable::{FunctionInfo, LocalVariable, LocalVariableMap, LocalVariables},
         parsing_context::ParsingContext,
-        recreate_instructions, BaseInstruction, Exec, ExecResult, Instruction, Recreate,
+        recreate_instructions,
     },
     interpreter::Interpreter,
     range_from_pest_span,
-    variable::{ReturnType, Type},
+    variable::{FunctionType, ReturnType, Type},
 };
 use pest::iterators::Pair;
-use simplesl_macros::var_type;
 use simplesl_parser::Rule;
 use std::sync::Arc;
 
@@ -134,12 +133,6 @@ impl Recreate for Function {
 
 impl ReturnType for Function {
     fn return_type(&self) -> Type {
-        let params: Arc<[Type]> = self
-            .params
-            .iter()
-            .map(|param| param.var_type.clone())
-            .collect();
-        let return_type = self.return_type.clone();
-        var_type!(params -> return_type)
+        Type::Function(FunctionType::from_params(&self.params, self.return_type.clone()).into())
     }
 }

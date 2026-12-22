@@ -1,11 +1,9 @@
 use crate::{
-    self as simplesl,
-    function::{Param, Params},
-    variable::{Type, Typed},
     Interpreter,
+    function::Params,
+    variable::{FunctionType, Type, Typed},
 };
 use derive_more::From;
-use simplesl_macros::var_type;
 use std::{collections::HashMap, ops::Range, sync::Arc};
 
 pub type LocalVariableMap = HashMap<Arc<str>, LocalVariable>;
@@ -102,12 +100,7 @@ impl Typed for LocalVariable {
     fn as_type(&self) -> Type {
         match self {
             LocalVariable::Function(params, return_type) => {
-                let params: Arc<[Type]> = params
-                    .iter()
-                    .map(|Param { var_type, name: _ }| var_type.clone())
-                    .collect();
-                let return_type = return_type.clone();
-                var_type!(params -> return_type)
+                Type::Function(FunctionType::from_params(params, return_type.clone()).into())
             }
             LocalVariable::Other(var_type) => var_type.clone(),
         }
