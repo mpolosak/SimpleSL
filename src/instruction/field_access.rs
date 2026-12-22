@@ -1,8 +1,9 @@
 use super::{ExecResult, Instruction, InstructionWithRange, local_variable::LocalVariables};
 use crate::{
     Interpreter,
-    errors::{CannotFieldAccess, ErrorWithRange, NoField},
+    errors::{CannotFieldAccess, ErrorWithRange, MissingStructField},
     instruction::{BaseInstruction, Exec, Recreate, parsing_context::ParsingContext},
+    range_from_pest_span,
     variable::{ReturnType, Type, Variable},
 };
 use pest::iterators::Pair;
@@ -34,18 +35,24 @@ impl FieldAccess {
             errors.push(ErrorWithRange { error, range });
         }
         let pair = op.into_inner().next().unwrap();
+        let field_range = range_from_pest_span(&pair.as_span());
         let ident = Arc::from(pair.as_str());
 
-        if !return_type.has_field(&ident) {
-            let range = instruction.range;
-            let struct_ident = parsing_context.slice(range.clone()).into();
-            let error = NoField {
+        if return_type.is_struct() && !return_type.has_field(&ident) {
+            let struct_range = instruction.range;
+            let struct_ident = parsing_context.slice(struct_range.clone()).into();
+            let error = MissingStructField {
                 struct_ident,
                 field_ident: ident.clone(),
                 struct_type: return_type,
+                struct_range: struct_range.clone(),
+                field_range: field_range.clone(),
             }
             .into();
-            errors.push(ErrorWithRange { error, range });
+            errors.push(ErrorWithRange {
+                error,
+                range: field_range,
+            });
         }
         Self {
             instruction: instruction.instruction,

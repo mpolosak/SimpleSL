@@ -1,4 +1,9 @@
-use crate::{BinOperator, Source, function::Param, unary_operator::UnaryOperator, variable::{Type, r#type::ITERATOR_TYPE}};
+use crate::{
+    BinOperator, Source,
+    function::Param,
+    unary_operator::UnaryOperator,
+    variable::{Type, r#type::ITERATOR_TYPE},
+};
 use codespan_reporting::{
     diagnostic::{Diagnostic, Label},
     files::{Error as FilesError, SimpleFile},
@@ -132,7 +137,7 @@ pub enum Error {
     #[from]
     MissingReturn(MissingReturn),
     #[from]
-    NoField(NoField),
+    MissingStructField(MissingStructField),
     #[from]
     SelfContradictoryPattern(SelfContradictoryPattern),
     #[display("Array patterns require an else branch")]
@@ -167,6 +172,7 @@ impl Error {
             Error::UnknownFunctionParameters(error) => error.short_message().to_string(),
             Error::InvalidTupleIndex(error) => error.short_message().to_string(),
             Error::InvalidCondition(error) => error.short_message().to_string(),
+            Error::MissingStructField(error) => error.short_message().to_string(),
             _ => self.to_string(),
         }
     }
@@ -220,6 +226,10 @@ impl Error {
                 "condition `{}` has type {}; expected bool",
                 error.ins, error.var_type
             )),
+            Error::MissingStructField(error) => Some(format!(
+                "struct field `{}` does not exist on '{}'",
+                error.field_ident, error.struct_ident
+            )),
             _ => None,
         }
     }
@@ -269,6 +279,14 @@ impl Error {
                     Label::secondary((), error.tuple_range.clone()).with_message(format!(
                         "tuple `{}` has type {} and length {}",
                         error.ins, error.tuple_type, error.len
+                    )),
+                );
+            }
+            Error::MissingStructField(error) => {
+                labels.push(
+                    Label::secondary((), error.struct_range.clone()).with_message(format!(
+                        "`{}` has type {}",
+                        error.struct_ident, error.struct_type
                     )),
                 );
             }
@@ -360,6 +378,10 @@ impl Error {
                 "Possible fix: use an index within the tuple length or change the tuple value"
                     .to_string(),
             ],
+            Error::MissingStructField(_) => vec![
+                "Possible fix: use an existing field name"
+                    .to_string(),
+            ],
             Error::InvalidCondition(error) => vec![
                 format!(
                     "Condition `{}` has type {}, but control-flow conditions must have type bool",
@@ -407,7 +429,7 @@ impl PartialEq for Error {
             | (Self::InvalidTypeFilter(l0), Self::InvalidTypeFilter(r0))
             | (Self::WrongReturn(l0), Self::WrongReturn(r0))
             | (Self::MissingReturn(l0), Self::MissingReturn(r0))
-            | (Self::NoField(l0), Self::NoField(r0))
+            | (Self::MissingStructField(l0), Self::MissingStructField(r0))
             | (Self::SetPatternNotMatched(l0), Self::SetPatternNotMatched(r0))
             | (Self::WrongArgument(l0), Self::WrongArgument(r0))
             | (Self::InvalidMutInitialization(l0), Self::InvalidMutInitialization(r0))
@@ -611,11 +633,19 @@ pub struct MissingReturn {
 }
 
 #[derive(Debug, PartialEq, Eq, Display)]
-#[display("{struct_ident} has no field '{field_ident}'. Type of {struct_ident} is {struct_type}")]
-pub struct NoField {
+#[display("Struct `{struct_ident}` of type {struct_type} has no field `{field_ident}`")]
+pub struct MissingStructField {
     pub struct_ident: Arc<str>,
     pub field_ident: Arc<str>,
     pub struct_type: Type,
+    pub struct_range: Range<usize>,
+    pub field_range: Range<usize>,
+}
+
+impl MissingStructField {
+    pub fn short_message(&self) -> &'static str {
+        "Missing struct field"
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, Display)]
@@ -748,6 +778,33 @@ mod tests {
     use super::*;
     use crate as simplesl;
     use simplesl_macros::var_type;
+
+    #[test]
+    fn missing_struct_field_has_diagnostic_details() {
+        let error = MissingStructField {
+            struct_ident: "person".into(),
+            field_ident: "age".into(),
+            struct_type: var_type!(struct{name: string}),
+            struct_range: 0..6,
+            field_range: 7..10,
+        };
+
+        assert!(error.to_string().contains("has no field `age`"));
+
+        let error = Error::from(error);
+        assert_eq!(error.short_message(), "Missing struct field");
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("struct field `age` does not exist on 'person'")
+        );
+        assert_eq!(error.notes().len(), 1);
+
+        let diagnostic = error.diagnostic(7..10);
+        assert_eq!(diagnostic.message, "Missing struct field");
+        assert_eq!(diagnostic.labels.len(), 2);
+        assert_eq!(diagnostic.labels[1].range, 0..6);
+        assert_eq!(diagnostic.notes.len(), 1);
+    }
 
     #[test]
     fn invalid_condition_has_diagnostic_details() {
