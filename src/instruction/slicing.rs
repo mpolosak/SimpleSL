@@ -1,5 +1,5 @@
 use super::{Instruction, InstructionWithRange};
-use crate::errors::{CannotIndexWith, CannotSlice, ErrorWithRange};
+use crate::errors::{CannotSlice, ErrorWithRange, InvalidIndexType};
 use crate::instruction::parsing_context::ParsingContext;
 use crate::stdlib::operators::Slice;
 use crate::{
@@ -38,9 +38,15 @@ pub fn create(
         let rule = pair.as_rule();
         let instruction = InstructionWithRange::new_expression(pair, parsing_context, errors);
         if instruction.return_type() != Type::Int {
-            let range = instruction.range;
+            let range = instruction.range.clone();
             let ins = parsing_context.slice(range.clone()).into();
-            let error = CannotIndexWith { ins }.into();
+            let error = InvalidIndexType {
+                ins,
+                given_type: instruction.return_type(),
+                index_range: range.clone(),
+                operand_range: None,
+            }
+            .into();
             errors.push(ErrorWithRange { error, range });
         }
         match rule {

@@ -1,7 +1,7 @@
 use super::{ExecResult, Instruction, InstructionWithRange, local_variable::LocalVariables};
 use crate::{
     Interpreter,
-    errors::{CannotIndexWith, ErrorWithRange, InvalidIndexOperand},
+    errors::{ErrorWithRange, InvalidIndexOperand, InvalidIndexType},
     instruction::{BaseInstruction, Exec, Recreate, parsing_context::ParsingContext},
     stdlib::operators::at,
     variable::{ReturnType, Type},
@@ -38,9 +38,15 @@ pub fn create(
         });
     }
     if !index.return_type().matches(&Type::Int) {
-        let range = index.range;
+        let range = index.range.clone();
         let ins = parsing_context.slice(range.clone()).into();
-        let error = CannotIndexWith { ins }.into();
+        let error = InvalidIndexType {
+            ins,
+            given_type: index.return_type(),
+            index_range: range.clone(),
+            operand_range: Some(instruction.range.clone()),
+        }
+        .into();
         errors.push(ErrorWithRange { error, range });
     }
     At {
@@ -81,7 +87,7 @@ impl ReturnType for At {
 mod tests {
     use crate::{
         self as simplesl, Code, Error, ExecError, Interpreter,
-        errors::{CannotIndexWith, InvalidIndexOperand},
+        errors::{InvalidIndexOperand, InvalidIndexType},
         variable::Variable,
     };
     use simplesl_macros::var_type;
@@ -154,7 +160,13 @@ mod tests {
     fn at_rejects_indexing_with_float() {
         assert_eq!(
             parse_unwrap_first_error("[45, 5.5, false][2.5]"),
-            CannotIndexWith { ins: "2.5".into() }.into()
+            InvalidIndexType {
+                ins: "2.5".into(),
+                given_type: var_type!(float),
+                index_range: 17..20,
+                operand_range: Some(0..16),
+            }
+            .into()
         )
     }
 
@@ -180,8 +192,11 @@ mod tests {
                     var_type: var_type!(bool),
                 }
                 .into(),
-                CannotIndexWith {
-                    ins: "#None".into()
+                InvalidIndexType {
+                    ins: "#None".into(),
+                    given_type: crate::variable::Type::none(),
+                    index_range: 5..10,
+                    operand_range: Some(0..4),
                 }
                 .into()
             ]
@@ -208,7 +223,13 @@ mod tests {
                     var_type: var_type!((int, float)),
                 }
                 .into(),
-                CannotIndexWith { ins: "0.0".into() }.into()
+                InvalidIndexType {
+                    ins: "0.0".into(),
+                    given_type: var_type!(float),
+                    index_range: 13..16,
+                    operand_range: Some(0..12),
+                }
+                .into()
             ]
         )
     }

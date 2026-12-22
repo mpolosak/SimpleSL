@@ -111,7 +111,7 @@ pub enum Error {
     #[from]
     CannotFieldAccess(CannotFieldAccess),
     #[from]
-    CannotIndexWith(CannotIndexWith),
+    InvalidIndexType(InvalidIndexType),
     #[from]
     CannotSlice(CannotSlice),
     #[from]
@@ -174,6 +174,7 @@ impl Error {
             Error::InvalidCondition(error) => error.short_message().to_string(),
             Error::MissingStructField(error) => error.short_message().to_string(),
             Error::InvalidIndexOperand(error) => error.short_message().to_string(),
+            Error::InvalidIndexType(error) => error.short_message().to_string(),
             _ => self.to_string(),
         }
     }
@@ -235,6 +236,10 @@ impl Error {
                 "cannot index into `{}` ({})",
                 error.ins, error.var_type
             )),
+            Error::InvalidIndexType(error) => Some(format!(
+                "index `{}` has type {}; expected int",
+                error.ins, error.given_type
+            )),
             _ => None,
         }
     }
@@ -278,6 +283,14 @@ impl Error {
                         error.filter_type
                     )),
                 );
+            }
+            Error::InvalidIndexType(error) => {
+                if let Some(operand_range) = error.operand_range.clone() {
+                    labels.push(
+                        Label::secondary((), operand_range)
+                            .with_message("index expression used with this value".to_string()),
+                    );
+                }
             }
             Error::InvalidTupleIndex(error) => {
                 labels.push(
@@ -387,6 +400,13 @@ impl Error {
                 "Possible fix: use an existing field name"
                     .to_string(),
             ],
+            Error::InvalidIndexType(error) => vec![
+                format!(
+                    "Index expression `{}` has type {}, but indexing requires an int",
+                    error.ins, error.given_type
+                ),
+                "Possible fix: change the index expression to produce int".to_string(),
+            ],
             Error::InvalidIndexOperand(_) => vec![
                 "Indexing requires a string or array value".to_string(),
             ],
@@ -422,7 +442,7 @@ impl PartialEq for Error {
             (Self::VariableDoesntExist(l0), Self::VariableDoesntExist(r0))
             | (Self::CannotBeParsed(l0), Self::CannotBeParsed(r0))
             | (Self::InvalidIndexOperand(l0), Self::InvalidIndexOperand(r0))
-            | (Self::CannotIndexWith(l0), Self::CannotIndexWith(r0))
+            | (Self::InvalidIndexType(l0), Self::InvalidIndexType(r0))
             | (Self::Parsing(l0), Self::Parsing(r0))
             | (Self::IntegerOverflow(l0), Self::IntegerOverflow(r0))
             | (Self::NotAFunction(l0), Self::NotAFunction(r0))
@@ -752,9 +772,18 @@ impl InvalidIndexOperand {
 }
 
 #[derive(Debug, PartialEq, Eq, Display)]
-#[display("Cannot index with {ins}. Index must be int")]
-pub struct CannotIndexWith {
+#[display("Index `{ins}` has type {given_type}; indexing requires int")]
+pub struct InvalidIndexType {
     pub ins: Arc<str>,
+    pub given_type: Type,
+    pub index_range: Range<usize>,
+    pub operand_range: Option<Range<usize>>,
+}
+
+impl InvalidIndexType {
+    pub fn short_message(&self) -> &'static str {
+        "Invalid index type"
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, Display)]
@@ -793,6 +822,32 @@ mod tests {
     use super::*;
     use crate as simplesl;
     use simplesl_macros::var_type;
+
+    #[test]
+    fn invalid_index_type_has_diagnostic_details() {
+        let error = InvalidIndexType {
+            ins: "2.5".into(),
+            given_type: Type::Float,
+            index_range: 16..19,
+            operand_range: Some(0..16),
+        };
+
+        assert!(error.to_string().contains("indexing requires int"));
+
+        let error = Error::from(error);
+        assert_eq!(error.short_message(), "Invalid index type");
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("index `2.5` has type float; expected int")
+        );
+        assert_eq!(error.notes().len(), 2);
+
+        let diagnostic = error.diagnostic(16..19);
+        assert_eq!(diagnostic.message, "Invalid index type");
+        assert_eq!(diagnostic.labels.len(), 2);
+        assert_eq!(diagnostic.labels[1].range, 0..16);
+        assert_eq!(diagnostic.notes.len(), 2);
+    }
 
     #[test]
     fn invalid_index_operand_has_diagnostic_details() {
