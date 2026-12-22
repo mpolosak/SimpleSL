@@ -176,6 +176,7 @@ impl Error {
             Error::InvalidIndexOperand(error) => error.short_message().to_string(),
             Error::InvalidIndexType(error) => error.short_message().to_string(),
             Error::CannotTupleAccess(error) => error.short_message().to_string(),
+            Error::CannotSlice(error) => error.short_message().to_string(),
             Error::WrongNumberOfArguments(error) => error.short_message().to_string(),
             Error::NotAFunction(error) => error.short_message().to_string(),
             Error::SelfContradictoryPattern(error) => error.short_message().to_string(),
@@ -246,6 +247,10 @@ impl Error {
             )),
             Error::CannotTupleAccess(error) => Some(format!(
                 "cannot access a tuple element of `{}` because it has type {}",
+                error.ins, error.var_type
+            )),
+            Error::CannotSlice(error) => Some(format!(
+                "cannot slice `{}` because it has type {}",
                 error.ins, error.var_type
             )),
             Error::WrongNumberOfArguments(error) => Some(format!(
@@ -334,18 +339,15 @@ impl Error {
             }
             Error::WrongNumberOfArguments(error) => {
                 if let Some(function_range) = error.function_range.clone() {
-                    labels.push(
-                        Label::secondary((), function_range)
-                            .with_message(format!(
-                "function expects {} argument{}",
-                error.expected_arguments,
-                if error.expected_arguments == 1 {
-                    ""
-                } else {
-                    "s"
-                },
-            )),
-                    );
+                    labels.push(Label::secondary((), function_range).with_message(format!(
+                        "function expects {} argument{}",
+                        error.expected_arguments,
+                        if error.expected_arguments == 1 {
+                            ""
+                        } else {
+                            "s"
+                        },
+                    )));
                 }
             }
             _ => {}
@@ -452,6 +454,10 @@ impl Error {
             ],
             Error::CannotTupleAccess(_) => vec![
                 "Tuple element access requires a tuple value".to_string(),
+            ],
+            Error::CannotSlice(_) => vec![
+                "Slicing is supported for values of type string or array".to_string(),
+                "Possible fix: convert the value to a string or array before slicing".to_string(),
             ],
             Error::WrongNumberOfArguments(error) => {
                 let fix = if error.expected_arguments > error.given_arguments {
@@ -840,6 +846,12 @@ pub struct CannotSlice {
     pub var_type: Type,
 }
 
+impl CannotSlice {
+    pub fn short_message(&self) -> &'static str {
+        "Cannot slice this value"
+    }
+}
+
 #[derive(Debug, PartialEq, Eq, Display)]
 #[display("{input} cannot be parsed to variable")]
 pub struct CannotBeParsed {
@@ -1047,6 +1059,33 @@ mod tests {
         assert_eq!(diagnostic.message, "Cannot access tuple element");
         assert_eq!(diagnostic.labels.len(), 1);
         assert_eq!(diagnostic.notes.len(), 1);
+    }
+
+    #[test]
+    fn cannot_slice_has_diagnostic_details() {
+        let error = CannotSlice {
+            ins: "value".into(),
+            var_type: Type::Int,
+        };
+
+        assert!(
+            error
+                .to_string()
+                .contains("Only variables of type string | [any] can be sliced")
+        );
+
+        let error = Error::from(error);
+        assert_eq!(error.short_message(), "Cannot slice this value");
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("cannot slice `value` because it has type int")
+        );
+        assert_eq!(error.notes().len(), 2);
+
+        let diagnostic = error.diagnostic(0..5);
+        assert_eq!(diagnostic.message, "Cannot slice this value");
+        assert_eq!(diagnostic.labels.len(), 1);
+        assert_eq!(diagnostic.notes.len(), 2);
     }
 
     #[test]
@@ -1295,10 +1334,7 @@ mod tests {
 
         let error = Error::from(error);
         assert_eq!(error.short_message(), "Wrong number of arguments");
-        assert_eq!(
-            error.primary_label().as_deref(),
-            Some("3 arguments given")
-        );
+        assert_eq!(error.primary_label().as_deref(), Some("3 arguments given"));
         assert_eq!(error.notes().len(), 1);
 
         let diagnostic = error.diagnostic(10..15);
