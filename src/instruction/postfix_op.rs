@@ -30,9 +30,7 @@ impl InstructionWithRange {
         let range = lhs.range.start..op.as_span().end();
         let instruction = match op.as_rule() {
             Rule::at => at::create(lhs, op, parsing_context, errors),
-            Rule::type_filter => {
-                TypeFilter::create_instruction(lhs, op.into_inner().next().unwrap(), errors)
-            }
+            Rule::type_filter => TypeFilter::create_instruction(lhs, op, errors),
             Rule::function_call => {
                 FunctionCall::create_instruction(lhs, op, parsing_context, errors)
             }

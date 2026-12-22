@@ -1,9 +1,10 @@
 use super::{Exec, ExecResult, Instruction, Recreate, local_variable::LocalVariables};
 use crate::{
-    self as simplesl, BinOperator, Code,
-    errors::{ErrorWithRange, InvalidBinaryOperation},
+    self as simplesl, Code,
+    errors::{ErrorWithRange, InvalidTypeFilter},
     instruction::{BaseInstruction, InstructionWithRange},
     interpreter::Interpreter,
+    range_from_pest_span,
     variable::{ReturnType, Type, Variable},
 };
 use pest::iterators::Pair;
@@ -19,20 +20,23 @@ pub struct TypeFilter {
 impl TypeFilter {
     pub fn create_instruction(
         iterator: InstructionWithRange,
-        var_type: Pair<Rule>,
+        op: Pair<Rule>,
         errors: &mut Vec<ErrorWithRange>,
     ) -> Instruction {
         let InstructionWithRange {
             instruction: iterator,
             range: span,
         } = iterator;
-        let array_type = iterator.return_type();
-        let var_type = Type::from(var_type);
-        if !array_type.is_iterator() {
-            let error = InvalidBinaryOperation {
-                lhs: array_type,
-                op: BinOperator::Filter,
-                rhs: var_type.clone(),
+        let iterator_type = iterator.return_type();
+        let mut inner = op.clone().into_inner();
+        let var_type_pair = inner.next().unwrap();
+        let var_type_range = range_from_pest_span(&var_type_pair.as_span());
+        let var_type = Type::from(var_type_pair);
+        if !iterator_type.is_iterator() {
+            let error = InvalidTypeFilter {
+                iterator_type,
+                filter_type: var_type.clone(),
+                filter_type_range: var_type_range,
             }
             .into();
             errors.push(ErrorWithRange { error, range: span });

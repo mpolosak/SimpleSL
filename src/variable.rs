@@ -7,7 +7,7 @@ mod operators;
 mod struct_type;
 mod tagged_type;
 mod try_from;
-mod r#type;
+pub (crate) mod r#type;
 mod type_of;
 use crate::{
     self as simplesl, Interpreter,

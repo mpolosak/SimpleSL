@@ -1,4 +1,4 @@
-use crate::{BinOperator, Source, function::Param, unary_operator::UnaryOperator, variable::Type};
+use crate::{BinOperator, Source, function::Param, unary_operator::UnaryOperator, variable::{Type, r#type::ITERATOR_TYPE}};
 use codespan_reporting::{
     diagnostic::{Diagnostic, Label},
     files::{Error as FilesError, SimpleFile},
@@ -124,6 +124,8 @@ pub enum Error {
     #[from]
     InvalidBinaryOperation(InvalidBinaryOperation),
     #[from]
+    InvalidTypeFilter(InvalidTypeFilter),
+    #[from]
     WrongReturn(WrongReturn),
     #[display("Return statement can only be used inside of function body")]
     ReturnOutsideFunction,
@@ -158,6 +160,7 @@ impl Error {
             Error::MissingReturn(_) => "Missing return".to_string(),
             Error::WrongReturn(error) => error.short_message().to_string(),
             Error::InvalidBinaryOperation(error) => error.short_message().to_string(),
+            Error::InvalidTypeFilter(error) => error.short_message().to_string(),
             Error::InvalidMutInitialization(error) => error.short_message().to_string(),
             Error::InvalidArrayLength(error) => error.short_message().to_string(),
             Error::InvalidUnaryOperation(error) => error.short_message().to_string(),
@@ -189,6 +192,10 @@ impl Error {
             Error::InvalidBinaryOperation(error) => Some(format!(
                 "cannot apply `{}` to {} and {}",
                 error.op, error.lhs, error.rhs
+            )),
+            Error::InvalidTypeFilter(error) => Some(format!(
+                "cannot apply type filter `?{}` to {}; expected an iterator",
+                error.filter_type, error.iterator_type
             )),
             Error::InvalidMutInitialization(error) => Some(format!(
                 "initialized with {} ({}) but declared as {}",
@@ -249,6 +256,14 @@ impl Error {
                         .with_message(format!("mutable type declared as {} here", error.declared)),
                 );
             }
+            Error::InvalidTypeFilter(error) => {
+                labels.push(
+                    Label::secondary((), error.filter_type_range.clone()).with_message(format!(
+                        "type `{}` is used as the type filter",
+                        error.filter_type
+                    )),
+                );
+            }
             Error::InvalidTupleIndex(error) => {
                 labels.push(
                     Label::secondary((), error.tuple_range.clone()).with_message(format!(
@@ -288,6 +303,11 @@ impl Error {
             Error::MissingReturn(_) => vec![
                 "This function must return a value on every execution path".to_string(),
                 "Possible fix: add a `return` statement at the end of the function or change the return type to include `#None`"
+                    .to_string(),
+            ],
+            Error::InvalidTypeFilter(_) => vec![
+                format!("An iterator is a function matching type `{}`", *ITERATOR_TYPE),
+                "Possible fix: apply `?T` to an iterator, or remove the type filter"
                     .to_string(),
             ],
             Error::InvalidBinaryOperation(error) => vec![
@@ -384,6 +404,7 @@ impl PartialEq for Error {
             | (Self::InvalidTupleIndex(l0), Self::InvalidTupleIndex(r0))
             | (Self::InvalidUnaryOperation(l0), Self::InvalidUnaryOperation(r0))
             | (Self::InvalidBinaryOperation(l0), Self::InvalidBinaryOperation(r0))
+            | (Self::InvalidTypeFilter(l0), Self::InvalidTypeFilter(r0))
             | (Self::WrongReturn(l0), Self::WrongReturn(r0))
             | (Self::MissingReturn(l0), Self::MissingReturn(r0))
             | (Self::NoField(l0), Self::NoField(r0))
@@ -538,6 +559,20 @@ pub struct InvalidBinaryOperation {
 impl InvalidBinaryOperation {
     pub fn short_message(&self) -> &'static str {
         "Invalid binary operation"
+    }
+}
+
+#[derive(Debug, PartialEq, Eq, Display)]
+#[display("Cannot apply type filter `?{filter_type}` to non-iterator type {iterator_type}")]
+pub struct InvalidTypeFilter {
+    pub iterator_type: Type,
+    pub filter_type: Type,
+    pub filter_type_range: Range<usize>,
+}
+
+impl InvalidTypeFilter {
+    pub fn short_message(&self) -> &'static str {
+        "Invalid type filter"
     }
 }
 
@@ -864,6 +899,31 @@ mod tests {
         assert_eq!(diagnostic.message, "Invalid mutable initialization");
         assert_eq!(diagnostic.labels.len(), 2);
         assert_eq!(diagnostic.labels[1].range, 10..13);
+        assert_eq!(diagnostic.notes.len(), 2);
+    }
+
+    #[test]
+    fn invalid_unary_type_filter_has_diagnostic_details() {
+        let error = InvalidTypeFilter {
+            iterator_type: Type::Int,
+            filter_type: Type::String,
+            filter_type_range: 10..16,
+        };
+
+        assert!(error.to_string().contains("type filter `?string`"));
+
+        let error = Error::from(error);
+        assert_eq!(error.short_message(), "Invalid type filter");
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("cannot apply type filter `?string` to int; expected an iterator")
+        );
+        assert_eq!(error.notes().len(), 2);
+
+        let diagnostic = error.diagnostic(20..21);
+        assert_eq!(diagnostic.message, "Invalid type filter");
+        assert_eq!(diagnostic.labels.len(), 2);
+        assert_eq!(diagnostic.labels[1].range, 10..16);
         assert_eq!(diagnostic.notes.len(), 2);
     }
 

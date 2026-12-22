@@ -44,7 +44,7 @@ pub enum Type {
     Never,
 }
 
-static ITERATOR_TYPE: LazyLock<Type> = LazyLock::new(|| var_type!(() -> (#Some(any) | #None)));
+pub(crate) static ITERATOR_TYPE: LazyLock<Type> = LazyLock::new(|| var_type!(() -> (#Some(any) | #None)));
 
 static EMPTY_STRUCT_TYPE: LazyLock<Type> = LazyLock::new(|| var_type!(struct{}));
 
