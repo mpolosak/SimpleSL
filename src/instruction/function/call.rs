@@ -10,7 +10,7 @@ use crate::{
         local_variable::LocalVariables, panic::Panic, parsing_context::ParsingContext,
         tuple::Tuple,
     },
-    range_from_2_ranges, range_from_pest_span,
+    range_from_pest_span,
     variable::{ReturnType, Type, Typed, Variable},
 };
 use pest::iterators::Pair;
@@ -31,7 +31,6 @@ impl FunctionCall {
         errors: &mut Vec<ErrorWithRange>,
     ) -> Instruction {
         let args_span = range_from_pest_span(&args.as_span());
-        let span = range_from_2_ranges(&function.range, &args_span);
         let args = args
             .into_inner()
             .map(|pair| InstructionWithRange::new_expression(pair, parsing_context, errors))
@@ -41,7 +40,8 @@ impl FunctionCall {
         if let Some(Variable::Function(function2)) = function.instruction.downcast_ref::<Variable>()
         {
             check_args_with_params(
-                span,
+                args_span.clone(),
+                function.range.clone(),
                 &ident,
                 &function2.params,
                 &args,
@@ -87,7 +87,8 @@ impl FunctionCall {
                 })
                 .collect();
             check_args_with_params(
-                span,
+                args_span,
+                function.range.clone(),
                 &ident,
                 &Params(params),
                 &args,
@@ -115,6 +116,7 @@ impl FunctionCall {
                     .unwrap_or_else(|| Arc::from("function")),
                 expected_arguments: function.params.len(),
                 given_arguments: args.len(),
+                function_range: None,
             }
             .into());
         }
@@ -167,7 +169,8 @@ impl ReturnType for FunctionCall {
 }
 
 fn check_args_with_params(
-    range: Range<usize>,
+    argument_range: Range<usize>,
+    function_range: Range<usize>,
     ident: &Arc<str>,
     params: &Params,
     args: &[InstructionWithRange],
@@ -179,9 +182,13 @@ fn check_args_with_params(
             function: ident.clone(),
             expected_arguments: params.len(),
             given_arguments: args.len(),
+            function_range: Some(function_range),
         }
         .into();
-        errors.push(ErrorWithRange { error, range });
+        errors.push(ErrorWithRange {
+            error,
+            range: argument_range,
+        });
     }
     for (arg, param) in zip(args, params.iter()) {
         let arg_type = arg.return_type();

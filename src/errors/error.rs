@@ -176,6 +176,7 @@ impl Error {
             Error::InvalidIndexOperand(error) => error.short_message().to_string(),
             Error::InvalidIndexType(error) => error.short_message().to_string(),
             Error::CannotTupleAccess(error) => error.short_message().to_string(),
+            Error::WrongNumberOfArguments(error) => error.short_message().to_string(),
             Error::NotAFunction(error) => error.short_message().to_string(),
             Error::SelfContradictoryPattern(error) => error.short_message().to_string(),
             _ => self.to_string(),
@@ -246,6 +247,15 @@ impl Error {
             Error::CannotTupleAccess(error) => Some(format!(
                 "cannot access a tuple element of `{}` because it has type {}",
                 error.ins, error.var_type
+            )),
+            Error::WrongNumberOfArguments(error) => Some(format!(
+                "{} argument{} given",
+                error.given_arguments,
+                if error.expected_arguments == 1 {
+                    ""
+                } else {
+                    "s"
+                },
             )),
             Error::NotAFunction(error) => Some(format!(
                 "`{}` has type {}, which is not a function",
@@ -321,6 +331,22 @@ impl Error {
                         error.struct_ident, error.struct_type
                     )),
                 );
+            }
+            Error::WrongNumberOfArguments(error) => {
+                if let Some(function_range) = error.function_range.clone() {
+                    labels.push(
+                        Label::secondary((), function_range)
+                            .with_message(format!(
+                "function expects {} argument{}",
+                error.expected_arguments,
+                if error.expected_arguments == 1 {
+                    ""
+                } else {
+                    "s"
+                },
+            )),
+                    );
+                }
             }
             _ => {}
         }
@@ -427,6 +453,32 @@ impl Error {
             Error::CannotTupleAccess(_) => vec![
                 "Tuple element access requires a tuple value".to_string(),
             ],
+            Error::WrongNumberOfArguments(error) => {
+                let fix = if error.expected_arguments > error.given_arguments {
+                    format!(
+                        "Possible fix: provide the missing argument{} so the call has exactly {}",
+                        if error.expected_arguments - error.given_arguments == 1 {
+                            ""
+                        } else {
+                            "s"
+                        },
+                        error.expected_arguments
+                    )
+                } else {
+                    format!(
+                        "Possible fix: remove the extra argument{} so the call has exactly {}",
+                        if error.given_arguments - error.expected_arguments == 1 {
+                            ""
+                        } else {
+                            "s"
+                        },
+                        error.expected_arguments
+                    )
+                };
+                vec![
+                    fix,
+                ]
+            }
             Error::NotAFunction(error) => vec![
                 format!(
                     "Only values with a function type can be called; `{}` has type {}",
@@ -551,6 +603,7 @@ pub struct WrongNumberOfArguments {
     pub function: Arc<str>,
     pub expected_arguments: usize,
     pub given_arguments: usize,
+    pub function_range: Option<Range<usize>>,
 }
 
 impl fmt::Display for WrongNumberOfArguments {
@@ -567,6 +620,12 @@ impl fmt::Display for WrongNumberOfArguments {
             },
             self.given_arguments
         )
+    }
+}
+
+impl WrongNumberOfArguments {
+    pub fn short_message(&self) -> &'static str {
+        "Wrong number of arguments"
     }
 }
 
@@ -1224,14 +1283,30 @@ mod tests {
     }
 
     #[test]
-    fn wrong_number_of_arguments_reports_expected_and_received_counts() {
+    fn wrong_number_of_arguments_has_diagnostic_details() {
         let error = WrongNumberOfArguments {
             function: "f".into(),
             expected_arguments: 2,
             given_arguments: 3,
+            function_range: Some(0..1),
         };
 
         assert_eq!(error.to_string(), "f expected 2 arguments, but received 3");
+
+        let error = Error::from(error);
+        assert_eq!(error.short_message(), "Wrong number of arguments");
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("3 arguments given")
+        );
+        assert_eq!(error.notes().len(), 1);
+
+        let diagnostic = error.diagnostic(10..15);
+        assert_eq!(diagnostic.message, "Wrong number of arguments");
+        assert_eq!(diagnostic.labels.len(), 2);
+        assert_eq!(diagnostic.labels[0].range, 10..15);
+        assert_eq!(diagnostic.labels[1].range, 0..1);
+        assert_eq!(diagnostic.notes.len(), 1);
     }
 
     #[test]
@@ -1293,6 +1368,7 @@ mod tests {
             function: "f".into(),
             expected_arguments: 0,
             given_arguments: 1,
+            function_range: None,
         };
 
         assert_eq!(error.to_string(), "f expected 0 arguments, but received 1");
