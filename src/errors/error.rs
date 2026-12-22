@@ -175,6 +175,7 @@ impl Error {
             Error::MissingStructField(error) => error.short_message().to_string(),
             Error::InvalidIndexOperand(error) => error.short_message().to_string(),
             Error::InvalidIndexType(error) => error.short_message().to_string(),
+            Error::CannotTupleAccess(error) => error.short_message().to_string(),
             Error::NotAFunction(error) => error.short_message().to_string(),
             Error::SelfContradictoryPattern(error) => error.short_message().to_string(),
             _ => self.to_string(),
@@ -241,6 +242,10 @@ impl Error {
             Error::InvalidIndexType(error) => Some(format!(
                 "index `{}` has type {}; expected int",
                 error.ins, error.given_type
+            )),
+            Error::CannotTupleAccess(error) => Some(format!(
+                "cannot access a tuple element of `{}` because it has type {}",
+                error.ins, error.var_type
             )),
             Error::NotAFunction(error) => Some(format!(
                 "`{}` has type {}, which is not a function",
@@ -418,6 +423,9 @@ impl Error {
             ],
             Error::InvalidIndexOperand(_) => vec![
                 "Indexing requires a string or array value".to_string(),
+            ],
+            Error::CannotTupleAccess(_) => vec![
+                "Tuple element access requires a tuple value".to_string(),
             ],
             Error::NotAFunction(error) => vec![
                 format!(
@@ -749,6 +757,12 @@ pub struct CannotTupleAccess {
     pub var_type: Type,
 }
 
+impl CannotTupleAccess {
+    pub fn short_message(&self) -> &'static str {
+        "Cannot access tuple element"
+    }
+}
+
 #[derive(Debug, PartialEq, Eq, Display)]
 #[display(
     "Cannot access field of {ins} which is {var_type}. Only accessing fields of struct is possible"
@@ -945,6 +959,33 @@ mod tests {
 
         let diagnostic = error.diagnostic(0..6);
         assert_eq!(diagnostic.message, "Invalid indexing operand");
+        assert_eq!(diagnostic.labels.len(), 1);
+        assert_eq!(diagnostic.notes.len(), 1);
+    }
+
+    #[test]
+    fn cannot_tuple_access_has_diagnostic_details() {
+        let error = CannotTupleAccess {
+            ins: "value".into(),
+            var_type: Type::Int,
+        };
+
+        assert!(
+            error
+                .to_string()
+                .contains("Only accessing elements of tuple")
+        );
+
+        let error = Error::from(error);
+        assert_eq!(error.short_message(), "Cannot access tuple element");
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("cannot access a tuple element of `value` because it has type int")
+        );
+        assert_eq!(error.notes().len(), 1);
+
+        let diagnostic = error.diagnostic(0..5);
+        assert_eq!(diagnostic.message, "Cannot access tuple element");
         assert_eq!(diagnostic.labels.len(), 1);
         assert_eq!(diagnostic.notes.len(), 1);
     }
