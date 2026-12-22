@@ -176,6 +176,7 @@ impl Error {
             Error::InvalidIndexOperand(error) => error.short_message().to_string(),
             Error::InvalidIndexType(error) => error.short_message().to_string(),
             Error::NotAFunction(error) => error.short_message().to_string(),
+            Error::SelfContradictoryPattern(error) => error.short_message().to_string(),
             _ => self.to_string(),
         }
     }
@@ -245,6 +246,9 @@ impl Error {
                 "`{}` has type {}, which is not a function",
                 error.ins, error.value_type
             )),
+            Error::SelfContradictoryPattern(_) => {
+                Some("this pattern is self-contradictory".to_string())
+            }
             _ => None,
         }
     }
@@ -822,6 +826,12 @@ pub struct SelfContradictoryPattern {
     pub pattern: Arc<str>,
 }
 
+impl SelfContradictoryPattern {
+    pub fn short_message(&self) -> &'static str {
+        "Self-contradictory pattern"
+    }
+}
+
 #[derive(Debug, PartialEq, Eq, Display)]
 #[display("Cannot call `{ins}` of type {value_type}; a function value is required")]
 pub struct NotAFunction {
@@ -840,6 +850,28 @@ mod tests {
     use super::*;
     use crate as simplesl;
     use simplesl_macros::var_type;
+
+    #[test]
+    fn self_contradictory_pattern_has_diagnostic_details() {
+        let error = SelfContradictoryPattern {
+            pattern: "(a, b): any".into(),
+        };
+
+        assert!(error.to_string().contains("self-contradictory"));
+
+        let error = Error::from(error);
+        assert_eq!(error.short_message(), "Self-contradictory pattern");
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("this pattern is self-contradictory")
+        );
+        assert_eq!(error.notes().len(), 0);
+
+        let diagnostic = error.diagnostic(0..12);
+        assert_eq!(diagnostic.message, "Self-contradictory pattern");
+        assert_eq!(diagnostic.labels.len(), 1);
+        assert_eq!(diagnostic.notes.len(), 0);
+    }
 
     #[test]
     fn not_a_function_has_diagnostic_details() {
