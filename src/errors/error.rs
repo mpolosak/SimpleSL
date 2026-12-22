@@ -178,6 +178,7 @@ impl Error {
             Error::CannotTupleAccess(error) => error.short_message().to_string(),
             Error::CannotSlice(error) => error.short_message().to_string(),
             Error::WrongNumberOfArguments(error) => error.short_message().to_string(),
+            Error::WrongArgument(error) => error.short_message().to_string(),
             Error::NotAFunction(error) => error.short_message().to_string(),
             Error::SelfContradictoryPattern(error) => error.short_message().to_string(),
             _ => self.to_string(),
@@ -261,6 +262,10 @@ impl Error {
                 } else {
                     "s"
                 },
+            )),
+            Error::WrongArgument(error) => Some(format!(
+                "argument has type {}",
+                error.given_type
             )),
             Error::NotAFunction(error) => Some(format!(
                 "`{}` has type {}, which is not a function",
@@ -347,6 +352,14 @@ impl Error {
                         } else {
                             "s"
                         },
+                    )));
+                }
+            }
+            Error::WrongArgument(error) => {
+                if let Some(function_range) = error.function_range.clone() {
+                    labels.push(Label::secondary((), function_range).with_message(format!(
+                        "parameter `{}` expects {}",
+                        error.param.name, error.param.var_type
                     )));
                 }
             }
@@ -485,6 +498,12 @@ impl Error {
                     fix,
                 ]
             }
+            Error::WrongArgument(error) => vec![
+                format!(
+                    "Possible fix: provide an argument of type {} or change the parameter type",
+                    error.param.var_type
+                ),
+            ],
             Error::NotAFunction(error) => vec![
                 format!(
                     "Only values with a function type can be called; `{}` has type {}",
@@ -781,6 +800,13 @@ pub struct WrongArgument {
     pub param: Param,
     pub given: Arc<str>,
     pub given_type: Type,
+    pub function_range: Option<Range<usize>>,
+}
+
+impl WrongArgument {
+    pub fn short_message(&self) -> &'static str {
+        "Wrong argument type"
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, Display)]
@@ -1408,5 +1434,40 @@ mod tests {
         };
 
         assert_eq!(error.to_string(), "f expected 0 arguments, but received 1");
+    }
+
+    #[test]
+    fn wrong_argument_has_diagnostic_details() {
+        let error = WrongArgument {
+            function: "f".into(),
+            param: Param {
+                name: "count".into(),
+                var_type: Type::Int,
+            },
+            given: "true".into(),
+            given_type: Type::Bool,
+            function_range: Some(0..1),
+        };
+
+        assert!(
+            error
+                .to_string()
+                .contains("Argument count of function f must be int")
+        );
+
+        let error = Error::from(error);
+        assert_eq!(error.short_message(), "Wrong argument type");
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("argument has type bool")
+        );
+        assert_eq!(error.notes().len(), 1);
+
+        let diagnostic = error.diagnostic(10..14);
+        assert_eq!(diagnostic.message, "Wrong argument type");
+        assert_eq!(diagnostic.labels.len(), 2);
+        assert_eq!(diagnostic.labels[0].range, 10..14);
+        assert_eq!(diagnostic.labels[1].range, 0..1);
+        assert_eq!(diagnostic.notes.len(), 1);
     }
 }

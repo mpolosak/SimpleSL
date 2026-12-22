@@ -131,6 +131,7 @@ impl FunctionCall {
                     param: param.clone(),
                     given: arg.to_string().into(),
                     given_type: arg_type,
+                    function_range: None,
                 }
                 .into());
             }
@@ -182,7 +183,7 @@ fn check_args_with_params(
             function: ident.clone(),
             expected_arguments: params.len(),
             given_arguments: args.len(),
-            function_range: Some(function_range),
+            function_range: Some(function_range.clone()),
         }
         .into();
         errors.push(ErrorWithRange {
@@ -200,6 +201,7 @@ fn check_args_with_params(
                 param: param.clone(),
                 given,
                 given_type: arg_type,
+                function_range: Some(function_range.clone()),
             }
             .into();
             errors.push(ErrorWithRange { error, range });
