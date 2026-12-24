@@ -163,6 +163,7 @@ impl Error {
         match self {
             Error::MatchNotCovered(_) => "Match not covered".to_string(),
             Error::MissingReturn(_) => "Missing return".to_string(),
+            Error::VariableDoesntExist(_) => "Undefined variable".to_string(),
             Error::WrongReturn(error) => error.short_message().to_string(),
             Error::InvalidBinaryOperation(error) => error.short_message().to_string(),
             Error::InvalidTypeFilter(error) => error.short_message().to_string(),
@@ -197,6 +198,9 @@ impl Error {
                     join(error.uncovered_types.iter(), ", ")
                 };
                 Some(format!("missing coverage for {uncovered}"))
+            }
+            Error::VariableDoesntExist(error) => {
+                Some(format!("variable `{}` is not defined", error.ident))
             }
             Error::WrongReturn(error) => Some(format!(
                 "returned {} but function expects {}",
@@ -412,6 +416,12 @@ impl Error {
                         .to_string(),
                 ]
             }
+            Error::VariableDoesntExist(_) => vec![
+                "A variable must be declared in the current scope or an enclosing scope before it can be used"
+                    .to_string(),
+                "Possible fix: check the variable name for a typo or declare it before this use"
+                    .to_string(),
+            ],
             Error::WrongReturn(error) => vec![
                 format!(
                     "The return expression has type {}, but the function was declared to return {}",
@@ -669,7 +679,9 @@ impl CannotReduce {
 }
 
 #[derive(Debug, PartialEq, Eq, Display)]
-#[display("{ident} doesn't exist")]
+#[display(
+    "Variable `{ident}` does not exist. Check that it is spelled correctly and declared in this scope"
+)]
 pub struct VariableDoesntExist {
     pub ident: Arc<str>,
 }
@@ -1039,6 +1051,33 @@ mod tests {
     use super::*;
     use crate as simplesl;
     use simplesl_macros::var_type;
+
+    #[test]
+    fn variable_doesnt_exist_has_diagnostic_details() {
+        let error = VariableDoesntExist {
+            ident: "missing".into(),
+        };
+
+        assert!(
+            error
+                .to_string()
+                .contains("Check that it is spelled correctly and declared in this scope")
+        );
+
+        let error = Error::from(error);
+        assert_eq!(error.short_message(), "Undefined variable");
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("variable `missing` is not defined")
+        );
+        assert_eq!(error.notes().len(), 2);
+
+        let diagnostic = error.diagnostic(4..11);
+        assert_eq!(diagnostic.message, "Undefined variable");
+        assert_eq!(diagnostic.labels.len(), 1);
+        assert_eq!(diagnostic.labels[0].range, 4..11);
+        assert_eq!(diagnostic.notes.len(), 2);
+    }
 
     #[test]
     fn self_contradictory_pattern_has_diagnostic_details() {
