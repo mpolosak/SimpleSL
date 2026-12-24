@@ -164,6 +164,7 @@ impl Error {
             Error::MatchNotCovered(_) => "Match not covered".to_string(),
             Error::MissingReturn(_) => "Missing return".to_string(),
             Error::VariableDoesntExist(_) => "Undefined variable".to_string(),
+            Error::Parsing(_) => "Syntax error".to_string(),
             Error::WrongReturn(error) => error.short_message().to_string(),
             Error::InvalidBinaryOperation(error) => error.short_message().to_string(),
             Error::InvalidTypeFilter(error) => error.short_message().to_string(),
@@ -199,6 +200,7 @@ impl Error {
                 };
                 Some(format!("missing coverage for {uncovered}"))
             }
+            Error::Parsing(error) => Some(error.message().into_owned()),
             Error::VariableDoesntExist(error) => {
                 Some(format!("variable `{}` is not defined", error.ident))
             }
@@ -1051,6 +1053,27 @@ mod tests {
     use super::*;
     use crate as simplesl;
     use simplesl_macros::var_type;
+
+    #[test]
+    fn parsing_error_has_diagnostic_details() {
+        let variant = pest::error::ErrorVariant::ParsingError {
+            positives: vec![Rule::expr],
+            negatives: vec![],
+        };
+        let expected = variant.message().into_owned();
+        let error = Error::from(variant);
+
+        assert!(error.to_string().contains("parsing error"));
+        assert_eq!(error.short_message(), "Syntax error");
+        assert_eq!(error.primary_label().as_deref(), Some(expected.as_str()));
+        assert_eq!(error.notes().len(), 0);
+
+        let diagnostic = error.diagnostic(3..4);
+        assert_eq!(diagnostic.message, "Syntax error");
+        assert_eq!(diagnostic.labels.len(), 1);
+        assert_eq!(diagnostic.labels[0].range, 3..4);
+        assert_eq!(diagnostic.notes.len(), 0);
+    }
 
     #[test]
     fn variable_doesnt_exist_has_diagnostic_details() {
