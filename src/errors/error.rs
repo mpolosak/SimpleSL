@@ -175,6 +175,7 @@ impl Error {
             Error::InvalidStringEscape(_) => "Invalid string escape".to_string(),
             Error::CannotBeParsed(_) => "Invalid value".to_string(),
             Error::ImportIoError(_) => "Cannot import file".to_string(),
+            Error::ReturnOutsideFunction => "Return outside function".to_string(),
             Error::WrongReturn(error) => error.short_message().to_string(),
             Error::InvalidBinaryOperation(error) => error.short_message().to_string(),
             Error::InvalidTypeFilter(error) => error.short_message().to_string(),
@@ -230,6 +231,9 @@ impl Error {
             }
             Error::InvalidStringEscape(error) => Some(invalid_string_escape_label(error)),
             Error::ImportIoError(error) => Some(format!("cannot read file: {}", error.source)),
+            Error::ReturnOutsideFunction => {
+                Some("`return` can only be used inside a function body".to_string())
+            }
             Error::Parsing(error) => Some(error.message().into_owned()),
             Error::CannotBeParsed(error) => Some(format!(
                 "`{}` cannot be parsed as a variable value",
@@ -485,6 +489,12 @@ impl Error {
                     fix.to_string(),
                 ]
             }
+            Error::ReturnOutsideFunction => vec![
+                "A return statement exits the currently executing function, so it has no target outside a function body"
+                    .to_string(),
+                "Possible fix: move the statement into a function, or use the expression directly if a value is needed here"
+                    .to_string(),
+            ],
             Error::CannotBeParsed(_) => vec![
                 "The input could not be converted to one of the supported variable values"
                     .to_string(),
@@ -1245,6 +1255,29 @@ mod tests {
     use super::*;
     use crate as simplesl;
     use simplesl_macros::var_type;
+
+    #[test]
+    fn return_outside_function_has_diagnostic_details() {
+        let error = Error::ReturnOutsideFunction;
+
+        assert!(
+            error
+                .to_string()
+                .contains("only be used inside of function body")
+        );
+        assert_eq!(error.short_message(), "Return outside function");
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("`return` can only be used inside a function body")
+        );
+        assert_eq!(error.notes().len(), 2);
+
+        let diagnostic = error.diagnostic(3..9);
+        assert_eq!(diagnostic.message, "Return outside function");
+        assert_eq!(diagnostic.labels.len(), 1);
+        assert_eq!(diagnostic.labels[0].range, 3..9);
+        assert_eq!(diagnostic.notes.len(), 2);
+    }
 
     #[test]
     fn import_io_error_has_path_and_actionable_diagnostic() {
