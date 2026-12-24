@@ -172,6 +172,7 @@ impl Error {
             Error::VariableDoesntExist(_) => "Undefined variable".to_string(),
             Error::Parsing(_) => "Syntax error".to_string(),
             Error::InvalidStringEscape(_) => "Invalid string escape".to_string(),
+            Error::CannotBeParsed(_) => "Invalid value".to_string(),
             Error::WrongReturn(error) => error.short_message().to_string(),
             Error::InvalidBinaryOperation(error) => error.short_message().to_string(),
             Error::InvalidTypeFilter(error) => error.short_message().to_string(),
@@ -227,6 +228,10 @@ impl Error {
             }
             Error::InvalidStringEscape(error) => Some(invalid_string_escape_label(error)),
             Error::Parsing(error) => Some(error.message().into_owned()),
+            Error::CannotBeParsed(error) => Some(format!(
+                "`{}` cannot be parsed as a variable value",
+                error.input
+            )),
             Error::VariableDoesntExist(error) => {
                 Some(format!("variable `{}` is not defined", error.ident))
             }
@@ -456,6 +461,12 @@ impl Error {
             Error::InvalidStringEscape(_) => vec![
                 "String literals must use valid escape sequences".to_string(),
                 "Possible fix: correct the escape or use `\\\\`, `\\\"`, `\\n`, `\\t`, `\\xNN`, or a valid Unicode escape such as `\\u{1F600}`"
+                    .to_string(),
+            ],
+            Error::CannotBeParsed(_) => vec![
+                "The input could not be converted to one of the supported variable values"
+                    .to_string(),
+                "Possible fix: check the value's format and ensure it is representable by its target type"
                     .to_string(),
             ],
             Error::VariableDoesntExist(_) => vec![
@@ -1107,7 +1118,9 @@ impl CannotSlice {
 }
 
 #[derive(Debug, PartialEq, Eq, Display)]
-#[display("{input} cannot be parsed to variable")]
+#[display(
+    "Cannot parse `{input}` as a variable value; check its format and whether it is representable"
+)]
 pub struct CannotBeParsed {
     pub input: Box<str>,
 }
@@ -1189,6 +1202,33 @@ mod tests {
     use super::*;
     use crate as simplesl;
     use simplesl_macros::var_type;
+
+    #[test]
+    fn cannot_be_parsed_has_diagnostic_details() {
+        let error = CannotBeParsed {
+            input: "1.2.3".into(),
+        };
+
+        assert!(
+            error
+                .to_string()
+                .contains("check its format and whether it is representable")
+        );
+
+        let error = Error::from(error);
+        assert_eq!(error.short_message(), "Invalid value");
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("`1.2.3` cannot be parsed as a variable value")
+        );
+        assert_eq!(error.notes().len(), 2);
+
+        let diagnostic = error.diagnostic(2..7);
+        assert_eq!(diagnostic.message, "Invalid value");
+        assert_eq!(diagnostic.labels.len(), 1);
+        assert_eq!(diagnostic.labels[0].range, 2..7);
+        assert_eq!(diagnostic.notes.len(), 2);
+    }
 
     #[test]
     fn cannot_unescape_string_has_diagnostic_details() {
