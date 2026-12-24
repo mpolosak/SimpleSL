@@ -621,9 +621,18 @@ impl Error {
             Error::InvalidIndexOperand(_) => vec![
                 "Indexing requires a string or array value".to_string(),
             ],
-            Error::CannotTupleAccess(_) => vec![
-                "Tuple element access requires a tuple value".to_string(),
-            ],
+            Error::CannotTupleAccess(error) => {
+                let mut notes =
+                    vec!["Tuple element access requires a tuple value".to_string()];
+                match &error.var_type {
+                    Type::Array(_) | Type::String => notes.push(
+                        "Possible fix: use indexing (`value[index]`) to access an element"
+                            .to_string(),
+                    ),
+                    _ => {}
+                }
+                notes
+            }
             Error::InvalidFieldAccess(_) => vec![
                 "Field access with `.` is only supported for struct values".to_string(),
                 "Possible fix: use a struct value with the desired field, or use indexing if this is an array or tuple"
@@ -1772,6 +1781,19 @@ mod tests {
         assert_eq!(diagnostic.message, "Cannot access tuple element");
         assert_eq!(diagnostic.labels.len(), 1);
         assert_eq!(diagnostic.notes.len(), 1);
+    }
+
+    #[test]
+    fn cannot_tuple_access_suggests_indexing_for_arrays_and_strings() {
+        for var_type in [var_type!([int]), Type::String] {
+            let error = Error::from(CannotTupleAccess {
+                ins: "value".into(),
+                var_type,
+            });
+
+            assert_eq!(error.notes().len(), 2);
+            assert!(error.notes()[1].contains("use indexing (`value[index]`)"));
+        }
     }
 
     #[test]
