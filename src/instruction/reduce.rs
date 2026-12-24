@@ -29,9 +29,13 @@ pub fn create_instruction(
         InstructionWithRange::new_expression(initial_value, parsing_context, errors);
     let iter_type = iter.return_type();
     let element_type = iter_type.iter_element().unwrap_or_else(|| {
-        let range = iter.range;
+        let range = iter.range.clone();
         let str = parsing_context.slice(range.clone()).into();
-        let error = CannotReduce { str }.into();
+        let error = CannotReduce {
+            str,
+            var_type: iter_type,
+        }
+        .into();
         errors.push(ErrorWithRange { error, range });
         Type::Never
     });
@@ -92,28 +96,32 @@ mod tests {
         assert_eq!(
             parse_unwrap_first_error("[45, 67, 13] $0 5"),
             CannotReduce {
-                str: "[45, 67, 13]".into()
+                str: "[45, 67, 13]".into(),
+                var_type: var_type!([int])
             }
             .into()
         );
         assert_eq!(
             parse_unwrap_first_error(r#""abc" $0 5"#),
             CannotReduce {
-                str: r#""abc""#.into()
+                str: r#""abc""#.into(),
+                var_type: var_type!(string)
             }
             .into()
         );
         assert_eq!(
             parse_unwrap_first_error("() -> int {return 0} $0 5"),
             CannotReduce {
-                str: "() -> int {return 0}".into()
+                str: "() -> int {return 0}".into(),
+                var_type: var_type!(() -> int)
             }
             .into()
         );
         assert_eq!(
             parse_unwrap_first_error("() -> (any, any) {return (true, 0)} $0 5"),
             CannotReduce {
-                str: "() -> (any, any) {return (true, 0)}".into()
+                str: "() -> (any, any) {return (true, 0)}".into(),
+                var_type: var_type!(() -> (any, any))
             }
             .into()
         );

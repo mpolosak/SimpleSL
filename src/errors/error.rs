@@ -181,6 +181,7 @@ impl Error {
             Error::WrongArgument(error) => error.short_message().to_string(),
             Error::SetPatternNotMatched(error) => error.short_message().to_string(),
             Error::ArrayPatternRequiresElse(error) => error.short_message().to_string(),
+            Error::CannotReduce(error) => error.short_message().to_string(),
             Error::NotAFunction(error) => error.short_message().to_string(),
             Error::SelfContradictoryPattern(error) => error.short_message().to_string(),
             _ => self.to_string(),
@@ -273,6 +274,10 @@ impl Error {
             Error::ArrayPatternRequiresElse(_) => {
                 Some("array destructuring can fail when the value has too few elements".to_string())
             }
+            Error::CannotReduce(error) => Some(format!(
+                "cannot reduce `{}` because it has type {}",
+                error.str, error.var_type
+            )),
             Error::NotAFunction(error) => Some(format!(
                 "`{}` has type {}, which is not a function",
                 error.ins, error.value_type
@@ -542,6 +547,14 @@ impl Error {
                 "Possible fix: add an `else` branch to handle values that do not match the array pattern"
                     .to_string(),
             ],
+            Error::CannotReduce(error) => vec![
+                format!(
+                    "The `$` reduction operator requires an iterator, but `{}` has type {}",
+                    error.str, error.var_type
+                ),
+                "Possible fix: provide an iterator expression that yields values with the `#Some(value)` and `#None` protocol"
+                    .to_string(),
+            ],
             Error::NotAFunction(error) => vec![
                 format!(
                     "Only values with a function type can be called; `{}` has type {}",
@@ -643,9 +656,16 @@ impl UnknownFunctionParameters {
 }
 
 #[derive(Debug, PartialEq, Eq, Display)]
-#[display("Cannot reduce {str}. It is not an array")]
+#[display("Cannot reduce {str} of type {var_type}. An iterator is required")]
 pub struct CannotReduce {
     pub str: Arc<str>,
+    pub var_type: Type,
+}
+
+impl CannotReduce {
+    pub fn short_message(&self) -> &'static str {
+        "Cannot reduce this value"
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, Display)]
@@ -1090,6 +1110,30 @@ mod tests {
         assert_eq!(diagnostic.labels.len(), 2);
         assert_eq!(diagnostic.labels[0].range, 0..12);
         assert_eq!(diagnostic.labels[1].range, 18..25);
+        assert_eq!(diagnostic.notes.len(), 2);
+    }
+
+    #[test]
+    fn cannot_reduce_has_diagnostic_details() {
+        let error = CannotReduce {
+            str: "items".into(),
+            var_type: var_type!([int]),
+        };
+
+        assert!(error.to_string().contains("An iterator is required"));
+
+        let error = Error::from(error);
+        assert_eq!(error.short_message(), "Cannot reduce this value");
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("cannot reduce `items` because it has type [int]")
+        );
+        assert_eq!(error.notes().len(), 2);
+
+        let diagnostic = error.diagnostic(10..15);
+        assert_eq!(diagnostic.message, "Cannot reduce this value");
+        assert_eq!(diagnostic.labels.len(), 1);
+        assert_eq!(diagnostic.labels[0].range, 10..15);
         assert_eq!(diagnostic.notes.len(), 2);
     }
 
