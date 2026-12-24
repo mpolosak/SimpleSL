@@ -111,7 +111,7 @@ pub enum Error {
     #[from]
     CannotTupleAccess(CannotTupleAccess),
     #[from]
-    CannotFieldAccess(CannotFieldAccess),
+    InvalidFieldAccess(InvalidFieldAccess),
     #[from]
     InvalidIndexType(InvalidIndexType),
     #[from]
@@ -189,6 +189,7 @@ impl Error {
             Error::InvalidTupleIndex(error) => error.short_message().to_string(),
             Error::InvalidCondition(error) => error.short_message().to_string(),
             Error::MissingStructField(error) => error.short_message().to_string(),
+            Error::InvalidFieldAccess(error) => error.short_message().to_string(),
             Error::InvalidIndexOperand(error) => error.short_message().to_string(),
             Error::InvalidIndexType(error) => error.short_message().to_string(),
             Error::CannotTupleAccess(error) => error.short_message().to_string(),
@@ -301,6 +302,10 @@ impl Error {
             )),
             Error::CannotTupleAccess(error) => Some(format!(
                 "cannot access a tuple element of `{}` because it has type {}",
+                error.ins, error.var_type
+            )),
+            Error::InvalidFieldAccess(error) => Some(format!(
+                "`{}` has type {}, not a struct",
                 error.ins, error.var_type
             )),
             Error::CannotSlice(error) => Some(format!(
@@ -619,6 +624,11 @@ impl Error {
             Error::CannotTupleAccess(_) => vec![
                 "Tuple element access requires a tuple value".to_string(),
             ],
+            Error::InvalidFieldAccess(_) => vec![
+                "Field access with `.` is only supported for struct values".to_string(),
+                "Possible fix: use a struct value with the desired field, or use indexing if this is an array or tuple"
+                    .to_string(),
+            ],
             Error::CannotSlice(_) => vec![
                 "Slicing is supported for values of type string or array".to_string(),
                 "Possible fix: convert the value to a string or array before slicing".to_string(),
@@ -786,7 +796,7 @@ impl PartialEq for Error {
             | (Self::InvalidMutInitialization(l0), Self::InvalidMutInitialization(r0))
             | (Self::InvalidCondition(l0), Self::InvalidCondition(r0))
             | (Self::CannotTupleAccess(l0), Self::CannotTupleAccess(r0))
-            | (Self::CannotFieldAccess(l0), Self::CannotFieldAccess(r0))
+            | (Self::InvalidFieldAccess(l0), Self::InvalidFieldAccess(r0))
             | (Self::CannotSlice(l0), Self::CannotSlice(r0))
             | (Self::MatchNotCovered(l0), Self::MatchNotCovered(r0))
             | (Self::ErrorsWithSource(l0), Self::ErrorsWithSource(r0))
@@ -1175,11 +1185,17 @@ impl CannotTupleAccess {
 
 #[derive(Debug, PartialEq, Eq, Display)]
 #[display(
-    "Cannot access field of {ins} which is {var_type}. Only accessing fields of struct is possible"
+    "Cannot access a field of `{ins}` because it has type {var_type}; field access requires a struct"
 )]
-pub struct CannotFieldAccess {
+pub struct InvalidFieldAccess {
     pub ins: Arc<str>,
     pub var_type: Type,
+}
+
+impl InvalidFieldAccess {
+    pub fn short_message(&self) -> &'static str {
+        "Invalid field access"
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, Display)]
@@ -1282,6 +1298,31 @@ mod tests {
     use super::*;
     use crate as simplesl;
     use simplesl_macros::var_type;
+
+    #[test]
+    fn invalid_field_access_has_diagnostic_details() {
+        let error = InvalidFieldAccess {
+            ins: "count".into(),
+            var_type: Type::Int,
+        };
+
+        assert!(error.to_string().contains("field access requires a struct"));
+
+        let error = Error::from(error);
+        assert_eq!(error.short_message(), "Invalid field access");
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("`count` has type int, not a struct")
+        );
+        assert_eq!(error.notes().len(), 2);
+
+        let diagnostic = error.diagnostic(0..5);
+        assert_eq!(diagnostic.message, "Invalid field access");
+        assert_eq!(diagnostic.labels.len(), 1);
+        assert_eq!(diagnostic.labels[0].range, 0..5);
+        assert_eq!(diagnostic.labels[0].message, error.primary_label().unwrap());
+        assert_eq!(diagnostic.notes.len(), 2);
+    }
 
     #[test]
     fn integer_overflow_has_diagnostic_details() {

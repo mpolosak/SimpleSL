@@ -1,7 +1,7 @@
 use super::{ExecResult, Instruction, InstructionWithRange, local_variable::LocalVariables};
 use crate::{
     Interpreter,
-    errors::{CannotFieldAccess, ErrorWithRange, MissingStructField},
+    errors::{ErrorWithRange, InvalidFieldAccess, MissingStructField},
     instruction::{BaseInstruction, Exec, Recreate, parsing_context::ParsingContext},
     range_from_pest_span,
     variable::{ReturnType, Type, Variable},
@@ -27,7 +27,7 @@ impl FieldAccess {
         if !return_type.is_struct() {
             let range = instruction.range.clone();
             let ins = parsing_context.slice(range.clone()).into();
-            let error = CannotFieldAccess {
+            let error = InvalidFieldAccess {
                 ins,
                 var_type: return_type.clone(),
             }
