@@ -176,6 +176,7 @@ impl Error {
             Error::CannotBeParsed(_) => "Invalid value".to_string(),
             Error::ImportIoError(_) => "Cannot import file".to_string(),
             Error::ReturnOutsideFunction => "Return outside function".to_string(),
+            Error::ContinueOutsideLoop => "Continue outside loop".to_string(),
             Error::WrongReturn(error) => error.short_message().to_string(),
             Error::InvalidBinaryOperation(error) => error.short_message().to_string(),
             Error::InvalidTypeFilter(error) => error.short_message().to_string(),
@@ -234,6 +235,7 @@ impl Error {
             Error::ReturnOutsideFunction => {
                 Some("`return` can only be used inside a function body".to_string())
             }
+            Error::ContinueOutsideLoop => Some("`continue` must be inside a loop".to_string()),
             Error::Parsing(error) => Some(error.message().into_owned()),
             Error::CannotBeParsed(error) => Some(format!(
                 "`{}` cannot be parsed as a variable value",
@@ -493,6 +495,12 @@ impl Error {
                 "A return statement exits the currently executing function, so it has no target outside a function body"
                     .to_string(),
                 "Possible fix: move the statement into a function, or use the expression directly if a value is needed here"
+                    .to_string(),
+            ],
+            Error::ContinueOutsideLoop => vec![
+                "A `continue` statement skips to the next iteration of the innermost enclosing loop, but no loop encloses this statement"
+                    .to_string(),
+                "Possible fix: move it inside a `loop`, `while`, or `for` body, or remove it if no iteration should be skipped"
                     .to_string(),
             ],
             Error::CannotBeParsed(_) => vec![
@@ -1255,6 +1263,24 @@ mod tests {
     use super::*;
     use crate as simplesl;
     use simplesl_macros::var_type;
+
+    #[test]
+    fn continue_outside_loop_has_diagnostic_details() {
+        let error = Error::ContinueOutsideLoop;
+
+        assert_eq!(error.short_message(), "Continue outside loop");
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("`continue` must be inside a loop")
+        );
+        assert_eq!(error.notes().len(), 2);
+
+        let diagnostic = error.diagnostic(3..11);
+        assert_eq!(diagnostic.message, "Continue outside loop");
+        assert_eq!(diagnostic.labels.len(), 1);
+        assert_eq!(diagnostic.labels[0].range, 3..11);
+        assert_eq!(diagnostic.notes.len(), 2);
+    }
 
     #[test]
     fn return_outside_function_has_diagnostic_details() {
