@@ -87,16 +87,12 @@ pub(crate) fn variable_from_pair(pair: Pair<Rule>, errors: &mut Vec<ErrorWithRan
                 });
             Variable::Float(value)
         }
-        Rule::string => {
-            let span = pair.as_span();
-            string_from_pair(pair)
-                .unwrap_or_else(|error| {
-                    let span = range_from_pest_span(&span);
-                    errors.push(ErrorWithRange { error, range: span });
-                    String::new()
-                })
-                .into()
-        }
+        Rule::string => string_from_pair(pair)
+            .unwrap_or_else(|error| {
+                errors.push(error);
+                String::new()
+            })
+            .into(),
         Rule::array_from_str => {
             let elements: Arc<[Variable]> = pair
                 .into_inner()
@@ -178,9 +174,51 @@ pub(crate) fn variable_from_pair(pair: Pair<Rule>, errors: &mut Vec<ErrorWithRan
     }
 }
 
-pub(crate) fn string_from_pair(pair: Pair<Rule>) -> Result<String, Error> {
-    let value = pair.into_inner().next().unwrap().as_str();
-    Ok(unescaper::unescape(value)?)
+pub(crate) fn string_from_pair(pair: Pair<Rule>) -> Result<String, ErrorWithRange> {
+    let value_pair = pair.into_inner().next().unwrap();
+    let value = value_pair.as_str();
+    let value_range = range_from_pest_span(&value_pair.as_span());
+
+    unescaper::unescape(value).map_err(|error| {
+        let range = invalid_string_escape_range(value, value_range, &error);
+        ErrorWithRange {
+            error: Error::InvalidStringEscape(error),
+            range,
+        }
+    })
+}
+
+fn invalid_string_escape_range(
+    value: &str,
+    value_range: std::ops::Range<usize>,
+    error: &unescaper::Error,
+) -> std::ops::Range<usize> {
+    let error_position = match error {
+        unescaper::Error::IncompleteStr(position)
+        | unescaper::Error::InvalidChar { pos: position, .. }
+        | unescaper::Error::ParseIntError { pos: position, .. } => *position,
+    };
+    let mut escape_start = None;
+    let mut error_end = value.len();
+
+    for (char_index, (byte_index, character)) in value.char_indices().enumerate() {
+        if character == '\\' && char_index <= error_position {
+            escape_start = Some(byte_index);
+        }
+        if char_index == error_position {
+            error_end = byte_index + character.len_utf8();
+            break;
+        }
+    }
+
+    let start = escape_start.unwrap_or_else(|| {
+        value
+            .char_indices()
+            .nth(error_position)
+            .map_or(value.len(), |(byte_index, _)| byte_index)
+    });
+    let end = error_end.max(start + 1).min(value.len());
+    value_range.start + start..value_range.start + end
 }
 
 pub(crate) fn parse_int(pair: Pair<Rule>) -> Result<i64, Error> {
@@ -270,6 +308,19 @@ mod tests {
             ]))
         );
         assert_eq!(Variable::from_str("[]"), Ok(Variable::from([])));
+    }
+
+    #[test]
+    fn invalid_string_escape_range_points_to_escape() {
+        let errors = Variable::from_str(r#""é\q""#).unwrap_err();
+        assert_eq!(errors[0].range, 3..5);
+        assert!(matches!(
+            errors[0].error,
+            crate::Error::InvalidStringEscape(_)
+        ));
+
+        let errors = Variable::from_str(r#""\xG0""#).unwrap_err();
+        assert_eq!(errors[0].range, 1..5);
     }
 
     #[test]

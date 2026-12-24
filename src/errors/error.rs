@@ -125,7 +125,7 @@ pub enum Error {
     #[from]
     InvalidUnaryOperation(InvalidUnaryOperation),
     #[from]
-    CannotUnescapeString(unescaper::Error),
+    InvalidStringEscape(unescaper::Error),
     #[from]
     InvalidBinaryOperation(InvalidBinaryOperation),
     #[from]
@@ -165,6 +165,7 @@ impl Error {
             Error::MissingReturn(_) => "Missing return".to_string(),
             Error::VariableDoesntExist(_) => "Undefined variable".to_string(),
             Error::Parsing(_) => "Syntax error".to_string(),
+            Error::InvalidStringEscape(_) => "Invalid string escape".to_string(),
             Error::WrongReturn(error) => error.short_message().to_string(),
             Error::InvalidBinaryOperation(error) => error.short_message().to_string(),
             Error::InvalidTypeFilter(error) => error.short_message().to_string(),
@@ -200,6 +201,7 @@ impl Error {
                 };
                 Some(format!("missing coverage for {uncovered}"))
             }
+            Error::InvalidStringEscape(error) => Some(invalid_string_escape_label(error)),
             Error::Parsing(error) => Some(error.message().into_owned()),
             Error::VariableDoesntExist(error) => {
                 Some(format!("variable `{}` is not defined", error.ident))
@@ -418,6 +420,11 @@ impl Error {
                         .to_string(),
                 ]
             }
+            Error::InvalidStringEscape(_) => vec![
+                "String literals must use valid escape sequences".to_string(),
+                "Possible fix: correct the escape or use `\\\\`, `\\\"`, `\\n`, `\\t`, `\\xNN`, or a valid Unicode escape such as `\\u{1F600}`"
+                    .to_string(),
+            ],
             Error::VariableDoesntExist(_) => vec![
                 "A variable must be declared in the current scope or an enclosing scope before it can be used"
                     .to_string(),
@@ -599,6 +606,14 @@ impl Error {
     }
 }
 
+fn invalid_string_escape_label(error: &unescaper::Error) -> String {
+    match error {
+        unescaper::Error::IncompleteStr(_) => "incomplete escape sequence".to_string(),
+        unescaper::Error::InvalidChar { .. } => "invalid escape sequence".to_string(),
+        unescaper::Error::ParseIntError { .. } => "invalid numeric escape sequence".to_string(),
+    }
+}
+
 impl PartialEq for Error {
     fn eq(&self, other: &Self) -> bool {
         match_any! { (self, other),
@@ -632,7 +647,7 @@ impl PartialEq for Error {
             | (Self::ErrorsWithSource(l0), Self::ErrorsWithSource(r0))
                 => l0 == r0,
             (Self::IO(l0), Self::IO(r0))
-            | (Self::CannotUnescapeString(l0), Self::CannotUnescapeString(r0)) => {
+            | (Self::InvalidStringEscape(l0), Self::InvalidStringEscape(r0)) => {
                 l0.to_string() == r0.to_string()
             },
             _ => core::mem::discriminant(self) == core::mem::discriminant(other)
@@ -1053,6 +1068,40 @@ mod tests {
     use super::*;
     use crate as simplesl;
     use simplesl_macros::var_type;
+
+    #[test]
+    fn cannot_unescape_string_has_diagnostic_details() {
+        let error = unescaper::unescape("\\q").unwrap_err();
+
+        let error = Error::InvalidStringEscape(error);
+        assert_eq!(error.short_message(), "Invalid string escape");
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("invalid escape sequence")
+        );
+        assert_eq!(error.notes().len(), 2);
+
+        let diagnostic = error.diagnostic(0..4);
+        assert_eq!(diagnostic.message, "Invalid string escape");
+        assert_eq!(diagnostic.labels.len(), 1);
+        assert_eq!(diagnostic.labels[0].range, 0..4);
+        assert_eq!(diagnostic.notes.len(), 2);
+    }
+
+    #[test]
+    fn invalid_string_escape_label_describes_failure() {
+        let incomplete = Error::InvalidStringEscape(unescaper::unescape("\\x0").unwrap_err());
+        let invalid_number = Error::InvalidStringEscape(unescaper::unescape("\\xGG").unwrap_err());
+
+        assert_eq!(
+            incomplete.primary_label().as_deref(),
+            Some("incomplete escape sequence")
+        );
+        assert_eq!(
+            invalid_number.primary_label().as_deref(),
+            Some("invalid numeric escape sequence")
+        );
+    }
 
     #[test]
     fn parsing_error_has_diagnostic_details() {

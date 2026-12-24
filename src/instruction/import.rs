@@ -17,9 +17,7 @@ pub fn create_instruction(
     let path = match string_from_pair(pair.into_inner().next().unwrap()) {
         Ok(path) => path,
         Err(error) => {
-            let error = error;
-            let span = range_from_pest_span(&span);
-            errors.push(ErrorWithRange { error, range: span });
+            errors.push(error);
             return Panic.into();
         }
     };
