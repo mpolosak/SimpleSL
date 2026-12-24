@@ -1,6 +1,6 @@
 use crate::{
     Source,
-    errors::{ErrorWithRange, ErrorsWithSource},
+    errors::{ErrorWithRange, ErrorsWithSource, ImportIoError},
     instruction::{
         Instruction,
         local_variable::{FunctionInfo, LocalVariableMap, LocalVariables},
@@ -11,7 +11,7 @@ use pest::{Parser, iterators::Pairs};
 use simplesl_parser::{Rule, SimpleSLParser};
 use std::{
     any::{Any, TypeId},
-    fs, io,
+    fs,
     ops::Range,
 };
 
@@ -40,8 +40,11 @@ impl<'a> ParsingContext<'a> {
         &self,
         path: &str,
         errors: &mut Vec<ErrorWithRange>,
-    ) -> io::Result<(Box<[Instruction]>, LocalVariableMap)> {
-        let contents = fs::read_to_string(path)?;
+    ) -> Result<(Box<[Instruction]>, LocalVariableMap), ImportIoError> {
+        let contents = fs::read_to_string(path).map_err(|source| ImportIoError {
+            path: path.into(),
+            source,
+        })?;
         let mut errors2 = Vec::new();
         let res = self.parse_input(&contents, &mut errors2);
         if !errors2.is_empty() {

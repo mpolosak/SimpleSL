@@ -119,7 +119,8 @@ pub enum Error {
     #[from]
     MatchNotCovered(MatchNotCovered),
     #[from]
-    IO(std::io::Error),
+    #[display("{_0}")]
+    ImportIoError(ImportIoError),
     #[from]
     Parsing(pest::error::ErrorVariant<Rule>),
     #[from]
@@ -173,6 +174,7 @@ impl Error {
             Error::Parsing(_) => "Syntax error".to_string(),
             Error::InvalidStringEscape(_) => "Invalid string escape".to_string(),
             Error::CannotBeParsed(_) => "Invalid value".to_string(),
+            Error::ImportIoError(_) => "Cannot import file".to_string(),
             Error::WrongReturn(error) => error.short_message().to_string(),
             Error::InvalidBinaryOperation(error) => error.short_message().to_string(),
             Error::InvalidTypeFilter(error) => error.short_message().to_string(),
@@ -227,6 +229,7 @@ impl Error {
                 Some(format!("expected an iterator, found {}", error.given_type))
             }
             Error::InvalidStringEscape(error) => Some(invalid_string_escape_label(error)),
+            Error::ImportIoError(error) => Some(format!("cannot read file: {}", error.source)),
             Error::Parsing(error) => Some(error.message().into_owned()),
             Error::CannotBeParsed(error) => Some(format!(
                 "`{}` cannot be parsed as a variable value",
@@ -463,6 +466,25 @@ impl Error {
                 "Possible fix: correct the escape or use `\\\\`, `\\\"`, `\\n`, `\\t`, `\\xNN`, or a valid Unicode escape such as `\\u{1F600}`"
                     .to_string(),
             ],
+            Error::ImportIoError(error) => {
+                let fix = match error.source.kind() {
+                    std::io::ErrorKind::NotFound => {
+                        "Possible fix: check the path spelling and confirm the file exists relative to the process working directory"
+                    }
+                    std::io::ErrorKind::PermissionDenied => {
+                        "Possible fix: grant read permission for the file and search permission for its parent directories"
+                    }
+                    std::io::ErrorKind::InvalidData => {
+                        "Possible fix: save the imported source as valid UTF-8 text"
+                    }
+                    _ => {
+                        "Possible fix: check that the path names a readable file and that the filesystem is available"
+                    }
+                };
+                vec![
+                    fix.to_string(),
+                ]
+            }
             Error::CannotBeParsed(_) => vec![
                 "The input could not be converted to one of the supported variable values"
                     .to_string(),
@@ -732,7 +754,7 @@ impl PartialEq for Error {
             | (Self::MatchNotCovered(l0), Self::MatchNotCovered(r0))
             | (Self::ErrorsWithSource(l0), Self::ErrorsWithSource(r0))
                 => l0 == r0,
-            (Self::IO(l0), Self::IO(r0))
+            (Self::ImportIoError(l0), Self::ImportIoError(r0))
             | (Self::InvalidStringEscape(l0), Self::InvalidStringEscape(r0)) => {
                 l0.to_string() == r0.to_string()
             },
@@ -742,6 +764,27 @@ impl PartialEq for Error {
 }
 
 impl std::error::Error for Error {}
+
+#[derive(Debug, Display)]
+#[display("Failed to import `{path}`: {source}")]
+pub struct ImportIoError {
+    pub path: Box<str>,
+    pub source: std::io::Error,
+}
+
+impl PartialEq for ImportIoError {
+    fn eq(&self, other: &Self) -> bool {
+        self.path == other.path && self.source.to_string() == other.source.to_string()
+    }
+}
+
+impl Eq for ImportIoError {}
+
+impl std::error::Error for ImportIoError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.source)
+    }
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct MatchNotCovered {
@@ -1202,6 +1245,39 @@ mod tests {
     use super::*;
     use crate as simplesl;
     use simplesl_macros::var_type;
+
+    #[test]
+    fn import_io_error_has_path_and_actionable_diagnostic() {
+        let error = ImportIoError {
+            path: "missing.sl".into(),
+            source: std::io::Error::new(std::io::ErrorKind::NotFound, "file not found"),
+        };
+
+        assert_eq!(
+            error.to_string(),
+            "Failed to import `missing.sl`: file not found"
+        );
+        assert!(std::error::Error::source(&error).is_some());
+
+        let error = Error::from(error);
+        assert_eq!(error.short_message(), "Cannot import file");
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("cannot read file: file not found")
+        );
+        assert_eq!(error.notes().len(), 1);
+        assert!(error.notes()[0].contains("file exists"));
+
+        let diagnostic = error.diagnostic(4..18);
+        assert_eq!(diagnostic.message, "Cannot import file");
+        assert_eq!(diagnostic.labels.len(), 1);
+        assert_eq!(diagnostic.labels[0].range, 4..18);
+        assert_eq!(
+            diagnostic.labels[0].message,
+            "cannot read file: file not found"
+        );
+        assert_eq!(diagnostic.notes.len(), 1);
+    }
 
     #[test]
     fn cannot_be_parsed_has_diagnostic_details() {

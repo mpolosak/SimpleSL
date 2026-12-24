@@ -13,8 +13,9 @@ pub fn create_instruction(
     parsing_context: &ParsingContext,
     errors: &mut Vec<ErrorWithRange>,
 ) -> Instruction {
-    let span = pair.as_span();
-    let path = match string_from_pair(pair.into_inner().next().unwrap()) {
+    let path_pair = pair.into_inner().next().unwrap();
+    let path_range = range_from_pest_span(&path_pair.as_span());
+    let path = match string_from_pair(path_pair) {
         Ok(path) => path,
         Err(error) => {
             errors.push(error);
@@ -24,10 +25,9 @@ pub fn create_instruction(
     let (instructions, layer) = match parsing_context.load(&path, errors) {
         Ok(i) => i,
         Err(error) => {
-            let span = range_from_pest_span(&span);
             errors.push(ErrorWithRange {
                 error: error.into(),
-                range: span,
+                range: path_range,
             });
             return Panic {}.into();
         }
