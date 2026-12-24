@@ -1,6 +1,6 @@
 use crate::{
     Interpreter,
-    errors::{ErrorWithRange, InvalidForIterator, SetPatternNotMatched},
+    errors::{ErrorWithRange, ForLoopPatternNotMatched, InvalidForIterator},
     instruction::{
         BaseInstruction, Exec, ExecResult, ExecStop, Instruction, Recreate,
         local_variable::LocalVariables, parsing_context::ParsingContext, pattern::Pattern,
@@ -27,8 +27,13 @@ impl For {
         let mut inner = pair.into_inner();
         let pattern_pair = inner.next().unwrap();
         let iter_pair = inner.next().unwrap();
-        let iter_span = iter_pair.as_span();
-        let iter_expression = iter_pair.as_str().trim().into();
+        let iter_pair_span = iter_pair.as_span();
+        let iter_pair_source = iter_pair.as_str();
+        let iter_expression = iter_pair_source.trim().into();
+        let leading_whitespace = iter_pair_source.len() - iter_pair_source.trim_start().len();
+        let iter_range = range_from_pest_span(&iter_pair_span);
+        let iter_range = iter_range.start + leading_whitespace
+            ..iter_range.start + leading_whitespace + iter_pair_source.trim().len();
         let iter = Instruction::new(iter_pair, parsing_context, errors);
         let iter_type = iter.return_type();
         let iter_element = iter_type.iter_element().unwrap_or_else(|| {
@@ -37,8 +42,10 @@ impl For {
                 given_type: iter_type,
             }
             .into();
-            let span = range_from_pest_span(&iter_span);
-            errors.push(ErrorWithRange { error, range: span });
+            errors.push(ErrorWithRange {
+                error,
+                range: iter_range.clone(),
+            });
             Type::Never
         });
         let span = pattern_pair.as_span();
@@ -49,12 +56,12 @@ impl For {
         };
         if !pattern.is_matched(&iter_element) {
             let span = range_from_pest_span(&span);
-            let error = SetPatternNotMatched {
-                ins: "for loop element".into(),
-                var_type: iter_element,
+            let filter_intersection = iter_element.conjoin(&pattern.var_type);
+            let error = ForLoopPatternNotMatched {
                 pattern: pattern_pair.as_str().into(),
-                value_range: None,
-                pattern_range: None,
+                element_type: iter_element,
+                iterator_range: iter_range,
+                filter_type: (filter_intersection != Type::Never).then(|| pattern.var_type.clone()),
             }
             .into();
             errors.push(ErrorWithRange { error, range: span });
@@ -173,6 +180,44 @@ mod tests {
         assert_eq!(
             error.notes()[1],
             "Possible fix: append `~` to convert this array to an iterator"
+        );
+    }
+
+    #[test]
+    fn for_loop_reports_incompatible_pattern_separately() {
+        let error = parse_unwrap_first_error("for (left, right) in [1, 2]~ { break }");
+        assert!(matches!(&error, Error::ForLoopPatternNotMatched(_)));
+        assert_eq!(
+            error.short_message(),
+            "For-loop pattern cannot match iterator elements"
+        );
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("pattern cannot match iterator elements")
+        );
+        assert_eq!(error.notes().len(), 1);
+        let script = "for (left, right) in [1, 2]~ { break }";
+        let pattern_start = script.find("(left, right)").unwrap();
+        let iterator_start = script.find("[1, 2]~").unwrap();
+        let diagnostic = error.diagnostic(pattern_start..pattern_start + "(left, right)".len());
+        assert_eq!(diagnostic.labels.len(), 2);
+        assert_eq!(
+            diagnostic.labels[1].range,
+            iterator_start..iterator_start + "[1, 2]~".len()
+        );
+        assert_eq!(
+            diagnostic.labels[1].message,
+            "iterator yields values of type int"
+        );
+    }
+
+    #[test]
+    fn for_loop_suggests_type_filter_for_partially_matching_pattern() {
+        let error = parse_unwrap_first_error("for value: int in [1, \"two\"]~ { break }");
+        assert!(matches!(&error, Error::ForLoopPatternNotMatched(_)));
+        assert_eq!(
+            error.notes()[1],
+            "If you intended to skip other values, filter the iterator first with `iterator ? int`"
         );
     }
 

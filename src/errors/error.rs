@@ -147,6 +147,8 @@ pub enum Error {
     #[from]
     SetElseDoesNotDiverge(SetElseDoesNotDiverge),
     #[from]
+    ForLoopPatternNotMatched(ForLoopPatternNotMatched),
+    #[from]
     SetPatternNotMatched(SetPatternNotMatched),
     #[from]
     InvalidArrayLength(InvalidArrayLength),
@@ -189,6 +191,7 @@ impl Error {
             Error::SetPatternNotMatched(error) => error.short_message().to_string(),
             Error::ArrayPatternRequiresElse(error) => error.short_message().to_string(),
             Error::SetElseDoesNotDiverge(error) => error.short_message().to_string(),
+            Error::ForLoopPatternNotMatched(error) => error.short_message().to_string(),
             Error::CannotReduce(error) => error.short_message().to_string(),
             Error::InvalidForIterator(error) => error.short_message().to_string(),
             Error::NotAFunction(error) => error.short_message().to_string(),
@@ -211,6 +214,9 @@ impl Error {
                 "else branch returns {} instead of diverging",
                 error.return_type
             )),
+            Error::ForLoopPatternNotMatched(_) => {
+                Some("pattern cannot match iterator elements".to_string())
+            }
             Error::InvalidForIterator(error) => {
                 Some(format!("expected an iterator, found {}", error.given_type))
             }
@@ -413,6 +419,14 @@ impl Error {
                         .with_message("this is the value being destructured".to_string()),
                 );
             }
+            Error::ForLoopPatternNotMatched(error) => {
+                labels.push(
+                    Label::secondary((), error.iterator_range.clone()).with_message(format!(
+                        "iterator yields values of type {}",
+                        error.element_type
+                    )),
+                );
+            }
             Error::SetElseDoesNotDiverge(_) => {}
             _ => {}
         }
@@ -574,6 +588,18 @@ impl Error {
                 "Possible fix: change the pattern or type annotation to match the value, or add an `else` branch if destructuring can fail"
                     .to_string(),
             ],
+            Error::ForLoopPatternNotMatched(error) => {
+                let mut notes = vec![
+                    "Possible fix: change the pattern to match each value yielded by the iterator"
+                        .to_string(),
+                ];
+                if let Some(filter_type) = &error.filter_type {
+                    notes.push(format!(
+                        "If you intended to skip other values, filter the iterator first with `iterator ? {filter_type}`"
+                    ));
+                }
+                notes
+            }
             Error::ArrayPatternRequiresElse(_) => vec![
                 "Array destructuring may fail when the value has fewer elements than the pattern expects"
                     .to_string(),
@@ -674,6 +700,7 @@ impl PartialEq for Error {
             | (Self::MissingStructField(l0), Self::MissingStructField(r0))
             | (Self::SetPatternNotMatched(l0), Self::SetPatternNotMatched(r0))
             | (Self::SetElseDoesNotDiverge(l0), Self::SetElseDoesNotDiverge(r0))
+            | (Self::ForLoopPatternNotMatched(l0), Self::ForLoopPatternNotMatched(r0))
             | (Self::WrongArgument(l0), Self::WrongArgument(r0))
             | (Self::InvalidMutInitialization(l0), Self::InvalidMutInitialization(r0))
             | (Self::InvalidCondition(l0), Self::InvalidCondition(r0))
@@ -957,6 +984,21 @@ impl SetElseDoesNotDiverge {
 impl SetPatternNotMatched {
     pub fn short_message(&self) -> &'static str {
         "Pattern does not match value"
+    }
+}
+
+#[derive(Debug, PartialEq, Eq, Display)]
+#[display("For-loop pattern {pattern} cannot match iterator elements of type {element_type}")]
+pub struct ForLoopPatternNotMatched {
+    pub pattern: Arc<str>,
+    pub element_type: Type,
+    pub iterator_range: Range<usize>,
+    pub filter_type: Option<Type>,
+}
+
+impl ForLoopPatternNotMatched {
+    pub fn short_message(&self) -> &'static str {
+        "For-loop pattern cannot match iterator elements"
     }
 }
 
