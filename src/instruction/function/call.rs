@@ -50,6 +50,15 @@ impl FunctionCall {
             );
         } else {
             let f_type = function.return_type();
+            if f_type.is_never() {
+                let args = args.into_iter().map(|arg| arg.instruction).collect();
+                let args = Tuple { elements: args }.into();
+                return Self {
+                    function: function.instruction,
+                    args,
+                }
+                .into();
+            }
             if !f_type.is_function() {
                 let error = NotAFunction {
                     ins: ident.clone(),
@@ -261,5 +270,30 @@ mod tests {
             panic!("expected a wrong-argument diagnostic");
         };
         assert_eq!(error.param.name.as_ref(), "value");
+    }
+
+    #[test]
+    fn never_typed_expression_does_not_cause_cascading_type_errors() {
+        for script in [
+            "1() && true",
+            "1().field",
+            "1().0",
+            "if 1() {}",
+            "for value in 1() { break }",
+            "1()(true)",
+            "\"x\"[1()]",
+            "!1()",
+            "f: (value: int) -> int = (value: int) -> int { return value }\nf(1())",
+        ] {
+            let errors = Code::parse(&Interpreter::without_stdlib(), script)
+                .expect_err("the invalid callee should still be reported")
+                .errors;
+            assert_eq!(errors.len(), 1, "{script}: {errors:?}");
+            assert!(
+                matches!(&errors[0].error, Error::NotAFunction(_)),
+                "{script}: {:?}",
+                errors[0].error
+            );
+        }
     }
 }

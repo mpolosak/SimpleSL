@@ -36,25 +36,29 @@ impl For {
             ..iter_range.start + leading_whitespace + iter_pair_source.trim().len();
         let iter = Instruction::new(iter_pair, parsing_context, errors);
         let iter_type = iter.return_type();
-        let iter_element = iter_type.iter_element().unwrap_or_else(|| {
-            let error = InvalidForIterator {
-                expression: iter_expression,
-                given_type: iter_type,
-            }
-            .into();
-            errors.push(ErrorWithRange {
-                error,
-                range: iter_range.clone(),
-            });
+        let iter_element = if iter_type.is_never() {
             Type::Never
-        });
+        } else {
+            iter_type.iter_element().unwrap_or_else(|| {
+                let error = InvalidForIterator {
+                    expression: iter_expression,
+                    given_type: iter_type.clone(),
+                }
+                .into();
+                errors.push(ErrorWithRange {
+                    error,
+                    range: iter_range.clone(),
+                });
+                Type::Never
+            })
+        };
         let span = pattern_pair.as_span();
         let pattern = if pattern_pair.as_rule() == Rule::ident {
             Pattern::new_ident_pattern(pattern_pair.as_str().into(), iter_element.clone())
         } else {
             Pattern::create_instruction(pattern_pair.clone(), &iter_element, errors)
         };
-        if !pattern.is_matched(&iter_element) {
+        if !iter_type.is_never() && !pattern.is_matched(&iter_element) {
             let span = range_from_pest_span(&span);
             let filter_intersection = iter_element.conjoin(&pattern.var_type);
             let error = ForLoopPatternNotMatched {

@@ -49,6 +49,9 @@ impl AssignAdd {
     }
 
     fn can_be_used(lhs: &Type, rhs: &Type) -> bool {
+        if lhs.is_never() {
+            return true;
+        }
         let Some(element) = lhs.mut_element_type() else {
             return false;
         };

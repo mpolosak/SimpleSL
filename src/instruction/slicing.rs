@@ -37,12 +37,13 @@ pub fn create(
     for pair in inner {
         let rule = pair.as_rule();
         let instruction = InstructionWithRange::new_expression(pair, parsing_context, errors);
-        if instruction.return_type() != Type::Int {
+        let instruction_type = instruction.return_type();
+        if !instruction_type.is_never() && instruction_type != Type::Int {
             let range = instruction.range.clone();
             let ins = parsing_context.slice(range.clone()).into();
             let error = InvalidIndexType {
                 ins,
-                given_type: instruction.return_type(),
+                given_type: instruction_type,
                 index_range: range.clone(),
                 operand_range: None,
             }

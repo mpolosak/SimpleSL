@@ -19,7 +19,7 @@ impl Deref {
         errors: &mut Vec<ErrorWithRange>,
     ) -> Instruction {
         let return_type = instruction.return_type();
-        if return_type.mut_element_type().is_none() {
+        if !return_type.is_never() && return_type.mut_element_type().is_none() {
             let range = instruction.range;
             let ins = parsing_context.slice(range.clone()).into();
             let error = InvalidUnaryOperation {

@@ -52,6 +52,10 @@ static EMPTY_STRUCT_TYPE: LazyLock<Type> = LazyLock::new(|| var_type!(struct{}))
 static ARRAY_TYPE: LazyLock<Type> = LazyLock::new(|| var_type!([any]));
 
 impl Type {
+    pub fn is_never(&self) -> bool {
+        matches!(self, Self::Never)
+    }
+
     pub fn none() -> Self {
         Self::Tagged(Arc::new(TaggedType::none()))
     }

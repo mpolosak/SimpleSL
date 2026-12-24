@@ -132,7 +132,7 @@ fn create_guard(
             let span = pair.as_span();
             let condition = Instruction::new(pair, parsing_context, errors);
             let return_type = condition.return_type();
-            if return_type != Type::Bool {
+            if !return_type.is_never() && return_type != Type::Bool {
                 let span = range_from_pest_span(&span);
                 let error = InvalidCondition {
                     ins: condition_str,

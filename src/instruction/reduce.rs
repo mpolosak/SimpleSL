@@ -28,20 +28,27 @@ pub fn create_instruction(
     let initial_value =
         InstructionWithRange::new_expression(initial_value, parsing_context, errors);
     let iter_type = iter.return_type();
-    let element_type = iter_type.iter_element().unwrap_or_else(|| {
-        let range = iter.range.clone();
-        let str = parsing_context.slice(range.clone()).into();
-        let error = CannotReduce {
-            str,
-            var_type: iter_type,
-        }
-        .into();
-        errors.push(ErrorWithRange { error, range });
+    let element_type = if iter_type.is_never() {
         Type::Never
-    });
+    } else {
+        iter_type.iter_element().unwrap_or_else(|| {
+            let range = iter.range.clone();
+            let str = parsing_context.slice(range.clone()).into();
+            let error = CannotReduce {
+                str,
+                var_type: iter_type.clone(),
+            }
+            .into();
+            errors.push(ErrorWithRange { error, range });
+            Type::Never
+        })
+    };
     let function_return_type = function.return_type();
     let function_result_type = function_return_type.return_type();
     let return_type = function_result_type.clone().unwrap_or_else(|| {
+        if function_return_type.is_never() {
+            return Type::Never;
+        }
         let element_type = element_type.clone();
         let error = InvalidReduceFunction {
             given_type: function_return_type.clone(),
@@ -54,7 +61,10 @@ pub fn create_instruction(
     });
     let acc_type = initial_value.return_type() | element_type.clone() | return_type.clone();
     let expected_function = var_type!((acc_type, element_type)->return_type);
-    if function_result_type.is_some() && !function_return_type.matches(&expected_function) {
+    if function_result_type.is_some()
+        && !function_return_type.is_never()
+        && !function_return_type.matches(&expected_function)
+    {
         let error = InvalidReduceFunction {
             given_type: function_return_type.clone(),
             expected_type: expected_function,

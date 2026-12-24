@@ -270,7 +270,7 @@ fn can_be_used(lhs: &Type, rhs: &Type, op: BinOperator) -> bool {
             can_be_used_int(lhs, rhs)
         }
         BinOperator::Equal | BinOperator::NotEqual => true,
-        BinOperator::And | BinOperator::Or => lhs == &Type::Bool && rhs == &Type::Bool,
+        BinOperator::And | BinOperator::Or => lhs.matches(&Type::Bool) && rhs.matches(&Type::Bool),
         BinOperator::BitwiseAnd | BinOperator::BitwiseOr | BinOperator::Xor => {
             bitwise::can_be_used(lhs, rhs)
         }

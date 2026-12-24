@@ -24,7 +24,7 @@ impl FieldAccess {
         errors: &mut Vec<ErrorWithRange>,
     ) -> Instruction {
         let return_type = instruction.return_type();
-        if !return_type.is_struct() {
+        if !return_type.is_never() && !return_type.is_struct() {
             let range = instruction.range.clone();
             let ins = parsing_context.slice(range.clone()).into();
             let error = InvalidFieldAccess {
@@ -38,7 +38,7 @@ impl FieldAccess {
         let field_range = range_from_pest_span(&pair.as_span());
         let ident = Arc::from(pair.as_str());
 
-        if return_type.is_struct() && !return_type.has_field(&ident) {
+        if !return_type.is_never() && return_type.is_struct() && !return_type.has_field(&ident) {
             let struct_range = instruction.range;
             let struct_ident = parsing_context.slice(struct_range.clone()).into();
             let error = MissingStructField {

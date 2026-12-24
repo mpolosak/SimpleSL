@@ -19,6 +19,9 @@ pub fn create_instruction(
     errors: &mut Vec<ErrorWithRange>,
 ) -> Instruction {
     let var_type = tuple.return_type();
+    if var_type.is_never() {
+        return Panic.into();
+    }
     let Some(len) = var_type.min_tuple_len() else {
         let range = tuple.range;
         let ins = parsing_context.slice(range.clone()).into();

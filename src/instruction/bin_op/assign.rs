@@ -27,10 +27,11 @@ impl Assign {
     ) -> Instruction {
         let lhs_rt = lhs.return_type();
         let rhs_rt = rhs.return_type();
-        if let Some(element_type) = lhs_rt.mut_element_type()
-            && rhs_rt.matches(&element_type)
+        if !lhs_rt.is_never()
+            && !lhs_rt
+                .mut_element_type()
+                .is_some_and(|element_type| rhs_rt.matches(&element_type))
         {
-        } else {
             let error = InvalidBinaryOperation {
                 lhs: lhs_rt,
                 op: BinOperator::Assign,
@@ -81,6 +82,9 @@ where
     T: FnOnce(&Type, &Type) -> bool,
     S: FnOnce(&Type, &Type) -> Type,
 {
+    if lhs.is_never() {
+        return true;
+    }
     let Some(var_type) = lhs.mut_element_type() else {
         return false;
     };
