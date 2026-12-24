@@ -178,6 +178,7 @@ impl Error {
             Error::ReturnOutsideFunction => "Return outside function".to_string(),
             Error::ContinueOutsideLoop => "Continue outside loop".to_string(),
             Error::BreakOutsideLoop => "Break outside loop".to_string(),
+            Error::IntegerOverflow(_) => "Integer literal out of range".to_string(),
             Error::WrongReturn(error) => error.short_message().to_string(),
             Error::InvalidBinaryOperation(error) => error.short_message().to_string(),
             Error::InvalidTypeFilter(error) => error.short_message().to_string(),
@@ -238,6 +239,7 @@ impl Error {
             }
             Error::ContinueOutsideLoop => Some("`continue` must be inside a loop".to_string()),
             Error::BreakOutsideLoop => Some("`break` must be inside a loop".to_string()),
+            Error::IntegerOverflow(_) => Some("cannot be represented as an int".to_string()),
             Error::Parsing(error) => Some(error.message().into_owned()),
             Error::CannotBeParsed(error) => Some(format!(
                 "`{}` cannot be parsed as a variable value",
@@ -509,6 +511,15 @@ impl Error {
                 "A `break` statement exits the innermost enclosing loop, but no loop encloses this statement"
                     .to_string(),
                 "Possible fix: move it inside a `loop`, `while`, or `for` body, or remove it if no loop should be exited"
+                    .to_string(),
+            ],
+            Error::IntegerOverflow(_) => vec![
+                format!(
+                    "The `int` type supports values from {} to {}",
+                    i64::MIN,
+                    i64::MAX
+                ),
+                "Possible fix: use a value within this range, or split the calculation into smaller steps"
                     .to_string(),
             ],
             Error::CannotBeParsed(_) => vec![
@@ -1271,6 +1282,31 @@ mod tests {
     use super::*;
     use crate as simplesl;
     use simplesl_macros::var_type;
+
+    #[test]
+    fn integer_overflow_has_diagnostic_details() {
+        let error = IntegerOverflow {
+            literal: "9223372036854775808".into(),
+        };
+
+        assert!(error.to_string().contains("too large to fit in an int"));
+
+        let error = Error::from(error);
+        assert_eq!(error.short_message(), "Integer literal out of range");
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("cannot be represented as an int")
+        );
+        assert_eq!(error.notes().len(), 2);
+        assert!(error.notes()[0].contains(&i64::MIN.to_string()));
+        assert!(error.notes()[0].contains(&i64::MAX.to_string()));
+
+        let diagnostic = error.diagnostic(5..24);
+        assert_eq!(diagnostic.message, "Integer literal out of range");
+        assert_eq!(diagnostic.labels.len(), 1);
+        assert_eq!(diagnostic.labels[0].range, 5..24);
+        assert_eq!(diagnostic.notes.len(), 2);
+    }
 
     #[test]
     fn break_outside_loop_has_diagnostic_details() {
