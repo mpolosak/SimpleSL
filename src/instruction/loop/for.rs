@@ -52,6 +52,8 @@ impl For {
                 ins: "for loop element".into(),
                 var_type: iter_element,
                 pattern: pattern_pair.as_str().into(),
+                value_range: None,
+                pattern_range: None,
             }
             .into();
             errors.push(ErrorWithRange { error, range: span });

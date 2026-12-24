@@ -141,7 +141,8 @@ pub(crate) fn variable_from_pair(pair: Pair<Rule>, errors: &mut Vec<ErrorWithRan
         Rule::struct_from_str => {
             let mut vm = VariableMap::new();
             for (pattern, value) in pair.into_inner().tuples() {
-                let span = range_from_pest_span(&pattern.as_span());
+                let pattern_range = range_from_pest_span(&pattern.as_span());
+                let value_range = range_from_pest_span(&value.as_span());
                 let value_str = value.as_str().into();
                 let value = variable_from_pair(value, errors);
                 let var_type = value.as_type();
@@ -152,9 +153,14 @@ pub(crate) fn variable_from_pair(pair: Pair<Rule>, errors: &mut Vec<ErrorWithRan
                         ins: value_str,
                         var_type,
                         pattern: pattern_str,
+                        value_range: Some(value_range),
+                        pattern_range: Some(pattern_range.clone()),
                     }
                     .into();
-                    errors.push(ErrorWithRange { error, range: span });
+                    errors.push(ErrorWithRange {
+                        error,
+                        range: pattern_range,
+                    });
                 }
                 pattern.insert_variables_into_vm(&mut vm, value);
             }
@@ -317,32 +323,39 @@ mod tests {
 
     #[test]
     fn struct_from_str_pattern_not_matched() {
+        let source = "struct{a:float=5}";
         assert_eq!(
-            Variable::from_str("struct{a:float=5}").unwrap_err()[0].error,
+            Variable::from_str(source).unwrap_err()[0].error,
             SetPatternNotMatched {
                 ins: "5".into(),
                 var_type: Type::Int,
-                pattern: "a:float".into()
+                pattern: "a:float".into(),
+                value_range: Some(15..16),
+                pattern_range: Some(7..14),
             }
             .into()
         );
+        let source = r#"struct{(a, b, c):(int, float, int)=(5, 5.5, "")}"#;
         assert_eq!(
-            Variable::from_str(r#"struct{(a, b, c):(int, float, int)=(5, 5.5, "")}"#).unwrap_err()
-                [0]
-            .error,
+            Variable::from_str(source).unwrap_err()[0].error,
             SetPatternNotMatched {
                 ins: r#"(5, 5.5, "")"#.into(),
                 var_type: var_type!((int, float, string)),
-                pattern: "(a, b, c):(int, float, int)".into()
+                pattern: "(a, b, c):(int, float, int)".into(),
+                value_range: Some(35..47),
+                pattern_range: Some(7..34),
             }
             .into()
         );
+        let source = r#"struct{(a, b, c):=(5, 5.5)}"#;
         assert_eq!(
-            Variable::from_str(r#"struct{(a, b, c):=(5, 5.5)}"#).unwrap_err()[0].error,
+            Variable::from_str(source).unwrap_err()[0].error,
             SetPatternNotMatched {
                 ins: r#"(5, 5.5)"#.into(),
                 var_type: var_type!((int, float)),
-                pattern: "(a, b, c):".into()
+                pattern: "(a, b, c):".into(),
+                value_range: Some(18..26),
+                pattern_range: Some(7..17),
             }
             .into()
         );

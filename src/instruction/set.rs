@@ -53,6 +53,8 @@ impl Set {
         let mut inner = pair.into_inner();
         let pattern_pair = inner.next().unwrap();
         let pair = inner.next().unwrap();
+        let pattern_range = range_from_pest_span(&pattern_pair.as_span());
+        let value_range = range_from_pest_span(&pair.as_span());
         let ins = pair.as_str().into();
         if pair.as_rule() == Rule::function {
             return Self::create_function_declaration(pattern_pair, pair, parsing_context, errors);
@@ -71,6 +73,8 @@ impl Set {
                 ins,
                 var_type,
                 pattern: pattern_str,
+                value_range: Some(value_range),
+                pattern_range: Some(pattern_range),
             }
             .into(),
         )
@@ -82,6 +86,8 @@ impl Set {
         parsing_context: &mut ParsingContext,
         errors: &mut Vec<ErrorWithRange>,
     ) -> (Self, Error) {
+        let pattern_range = range_from_pest_span(&pattern_pair.as_span());
+        let value_range = range_from_pest_span(&function_pair.as_span());
         let pattern_str = pattern_pair.as_str().into();
         let mut pattern = Pattern::create_instruction(pattern_pair, &Type::Any, errors);
         let ident = if let DestructPattern::Ident(ident) = &pattern.destruct_pattern {
@@ -104,6 +110,8 @@ impl Set {
                 ins,
                 var_type,
                 pattern: pattern_str,
+                value_range: Some(value_range),
+                pattern_range: Some(pattern_range),
             }
             .into(),
         )
@@ -481,17 +489,19 @@ mod tests {
 
     #[test]
     fn struct_destructing_rejects_multi_type_if_only_one_variant_has_the_requested_field() {
+        let script = "f := (x: bool) -> struct{a: int} | struct{b: int} {\n                if x { return struct{a := 1} } else { return struct{b := 2} }\n            }\n            struct{a}: struct{a: int} = f(false)";
+        let pattern_start = script.find("struct{a}: struct{a: int}").unwrap();
+        let value_start = script.find("f(false)").unwrap();
         assert_eq!(
-            parse_unwrap_first_error(
-                "f := (x: bool) -> struct{a: int} | struct{b: int} {
-                if x { return struct{a := 1} } else { return struct{b := 2} }
-            }
-            struct{a}: struct{a: int} = f(false)"
-            ),
+            parse_unwrap_first_error(script),
             SetPatternNotMatched {
                 ins: "f(false)".into(),
                 var_type: var_type!(struct{a: int} | struct{b: int}),
-                pattern: "struct{a}: struct{a: int}".into()
+                pattern: "struct{a}: struct{a: int}".into(),
+                value_range: Some(value_start..value_start + "f(false)".len()),
+                pattern_range: Some(
+                    pattern_start..pattern_start + "struct{a}: struct{a: int}".len()
+                ),
             }
             .into()
         )

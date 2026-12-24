@@ -179,6 +179,7 @@ impl Error {
             Error::CannotSlice(error) => error.short_message().to_string(),
             Error::WrongNumberOfArguments(error) => error.short_message().to_string(),
             Error::WrongArgument(error) => error.short_message().to_string(),
+            Error::SetPatternNotMatched(error) => error.short_message().to_string(),
             Error::NotAFunction(error) => error.short_message().to_string(),
             Error::SelfContradictoryPattern(error) => error.short_message().to_string(),
             _ => self.to_string(),
@@ -263,9 +264,10 @@ impl Error {
                     "s"
                 },
             )),
-            Error::WrongArgument(error) => Some(format!(
-                "argument has type {}",
-                error.given_type
+            Error::WrongArgument(error) => Some(format!("argument has type {}", error.given_type)),
+            Error::SetPatternNotMatched(error) => Some(format!(
+                "value `{}` has type {} and cannot match this pattern",
+                error.ins, error.var_type
             )),
             Error::NotAFunction(error) => Some(format!(
                 "`{}` has type {}, which is not a function",
@@ -279,9 +281,13 @@ impl Error {
     }
 
     pub fn labels(&self, range: Range<usize>) -> Vec<Label<()>> {
+        let primary_range = match self {
+            Error::SetPatternNotMatched(error) => error.value_range.clone().unwrap_or(range),
+            _ => range,
+        };
         let primary = match self.primary_label() {
-            Some(message) => Label::primary((), range.clone()).with_message(message),
-            None => Label::primary((), range),
+            Some(message) => Label::primary((), primary_range.clone()).with_message(message),
+            None => Label::primary((), primary_range),
         };
         let mut labels = vec![primary];
 
@@ -361,6 +367,14 @@ impl Error {
                         "parameter `{}` expects {}",
                         error.param.name, error.param.var_type
                     )));
+                }
+            }
+            Error::SetPatternNotMatched(error) => {
+                if let Some(pattern_range) = error.pattern_range.clone() {
+                    labels.push(
+                        Label::secondary((), pattern_range)
+                            .with_message("pattern does not match this value".to_string()),
+                    );
                 }
             }
             _ => {}
@@ -503,6 +517,14 @@ impl Error {
                     "Possible fix: provide an argument of type {} or change the parameter type",
                     error.param.var_type
                 ),
+            ],
+            Error::SetPatternNotMatched(error) => vec![
+                format!(
+                    "The pattern `{}` cannot match a value of type {}",
+                    error.pattern, error.var_type
+                ),
+                "Possible fix: change the pattern or type annotation to match the value, or add an `else` branch if destructuring can fail"
+                    .to_string(),
             ],
             Error::NotAFunction(error) => vec![
                 format!(
@@ -789,6 +811,14 @@ pub struct SetPatternNotMatched {
     pub ins: Arc<str>,
     pub var_type: Type,
     pub pattern: Arc<str>,
+    pub value_range: Option<Range<usize>>,
+    pub pattern_range: Option<Range<usize>>,
+}
+
+impl SetPatternNotMatched {
+    pub fn short_message(&self) -> &'static str {
+        "Pattern does not match value"
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, Display)]
@@ -982,6 +1012,34 @@ mod tests {
         assert_eq!(diagnostic.message, "Self-contradictory pattern");
         assert_eq!(diagnostic.labels.len(), 1);
         assert_eq!(diagnostic.notes.len(), 0);
+    }
+
+    #[test]
+    fn set_pattern_not_matched_has_diagnostic_details() {
+        let error = SetPatternNotMatched {
+            ins: "value".into(),
+            var_type: Type::Int,
+            pattern: "(left, right): (int, int)".into(),
+            value_range: Some(20..25),
+            pattern_range: Some(0..26),
+        };
+
+        assert!(error.to_string().contains("doesn't match pattern"));
+
+        let error = Error::from(error);
+        assert_eq!(error.short_message(), "Pattern does not match value");
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("value `value` has type int and cannot match this pattern")
+        );
+        assert_eq!(error.notes().len(), 2);
+
+        let diagnostic = error.diagnostic(0..30);
+        assert_eq!(diagnostic.message, "Pattern does not match value");
+        assert_eq!(diagnostic.labels.len(), 2);
+        assert_eq!(diagnostic.labels[0].range, 20..25);
+        assert_eq!(diagnostic.labels[1].range, 0..26);
+        assert_eq!(diagnostic.notes.len(), 2);
     }
 
     #[test]
