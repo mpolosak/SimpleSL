@@ -92,6 +92,8 @@ pub enum Error {
     UnknownFunctionParameters(UnknownFunctionParameters),
     #[from]
     CannotReduce(CannotReduce),
+    #[from]
+    InvalidForIterator(InvalidForIterator),
     #[display("Continue outside loop")]
     ContinueOutsideLoop,
     #[from]
@@ -188,6 +190,7 @@ impl Error {
             Error::ArrayPatternRequiresElse(error) => error.short_message().to_string(),
             Error::SetElseDoesNotDiverge(error) => error.short_message().to_string(),
             Error::CannotReduce(error) => error.short_message().to_string(),
+            Error::InvalidForIterator(error) => error.short_message().to_string(),
             Error::NotAFunction(error) => error.short_message().to_string(),
             Error::SelfContradictoryPattern(error) => error.short_message().to_string(),
             _ => self.to_string(),
@@ -208,6 +211,9 @@ impl Error {
                 "else branch returns {} instead of diverging",
                 error.return_type
             )),
+            Error::InvalidForIterator(error) => {
+                Some(format!("expected an iterator, found {}", error.given_type))
+            }
             Error::InvalidStringEscape(error) => Some(invalid_string_escape_label(error)),
             Error::Parsing(error) => Some(error.message().into_owned()),
             Error::VariableDoesntExist(error) => {
@@ -580,6 +586,21 @@ impl Error {
                 "Possible fix: end the branch with `return`, `break`, or `continue`, or another diverging expression"
                     .to_string(),
             ],
+            Error::InvalidForIterator(error) => {
+                let mut notes = vec![format!(
+                    "An iterator is a zero-argument function of type `{}` that returns `#Some(value)` for each item, then `#None` when exhausted",
+                    *ITERATOR_TYPE
+                )];
+                if matches!(&error.given_type, Type::Array(_)) {
+                    notes.push(
+                        "Possible fix: append `~` to convert this array to an iterator"
+                            .to_string(),
+                    );
+                } else {
+                    notes.push("Possible fix: provide an iterator expression".to_string());
+                }
+                notes
+            }
             Error::CannotReduce(error) => vec![
                 format!(
                     "The `$` reduction operator requires an iterator, but `{}` has type {}",
@@ -640,6 +661,7 @@ impl PartialEq for Error {
             | (Self::NotAFunction(l0), Self::NotAFunction(r0))
             | (Self::UnknownFunctionParameters(l0), Self::UnknownFunctionParameters(r0))
             | (Self::CannotReduce(l0), Self::CannotReduce(r0))
+            | (Self::InvalidForIterator(l0), Self::InvalidForIterator(r0))
             | (Self::SelfContradictoryPattern(l0), Self::SelfContradictoryPattern(r0))
             | (Self::WrongType(l0), Self::WrongType(r0))
             | (Self::WrongNumberOfArguments(l0), Self::WrongNumberOfArguments(r0))
@@ -702,6 +724,19 @@ impl UnknownFunctionParameters {
 pub struct CannotReduce {
     pub str: Arc<str>,
     pub var_type: Type,
+}
+
+#[derive(Debug, PartialEq, Eq, Display)]
+#[display("Cannot iterate over {expression} of type {given_type}; an iterator is required")]
+pub struct InvalidForIterator {
+    pub expression: Arc<str>,
+    pub given_type: Type,
+}
+
+impl InvalidForIterator {
+    pub fn short_message(&self) -> &'static str {
+        "Invalid for-loop iterator"
+    }
 }
 
 impl CannotReduce {

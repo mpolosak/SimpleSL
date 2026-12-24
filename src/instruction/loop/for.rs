@@ -1,6 +1,6 @@
 use crate::{
-    self as simplesl, Interpreter,
-    errors::{ErrorWithRange, SetPatternNotMatched, WrongType},
+    Interpreter,
+    errors::{ErrorWithRange, InvalidForIterator, SetPatternNotMatched},
     instruction::{
         BaseInstruction, Exec, ExecResult, ExecStop, Instruction, Recreate,
         local_variable::LocalVariables, parsing_context::ParsingContext, pattern::Pattern,
@@ -9,7 +9,6 @@ use crate::{
     variable::{ReturnType, Type, Variable},
 };
 use pest::iterators::Pair;
-use simplesl_macros::var_type;
 use simplesl_parser::Rule;
 
 #[derive(Debug)]
@@ -29,11 +28,13 @@ impl For {
         let pattern_pair = inner.next().unwrap();
         let iter_pair = inner.next().unwrap();
         let iter_span = iter_pair.as_span();
+        let iter_expression = iter_pair.as_str().trim().into();
         let iter = Instruction::new(iter_pair, parsing_context, errors);
-        let iter_element = iter.return_type().iter_element().unwrap_or_else(|| {
-            let error = WrongType {
-                ident: "iterator".into(),
-                expected_type: var_type!(() -> (#Some(any)|#None)),
+        let iter_type = iter.return_type();
+        let iter_element = iter_type.iter_element().unwrap_or_else(|| {
+            let error = InvalidForIterator {
+                expression: iter_expression,
+                given_type: iter_type,
             }
             .into();
             let span = range_from_pest_span(&iter_span);
@@ -120,7 +121,7 @@ impl ReturnType for For {
 
 #[cfg(test)]
 mod tests {
-    use crate::{Code, Interpreter, variable::Variable};
+    use crate::{Code, Error, Interpreter, test::parse_unwrap_first_error, variable::Variable};
 
     #[test]
     fn for_loop_destructures_tuple_pattern() {
@@ -142,6 +143,37 @@ mod tests {
                 *total";
         let code = Code::parse(&Interpreter::without_stdlib(), script).unwrap();
         assert_eq!(code.exec().unwrap(), Variable::Int(6));
+    }
+
+    #[test]
+    fn for_loop_requires_an_iterator() {
+        let error = parse_unwrap_first_error("for value in 42 { break }");
+        assert!(matches!(&error, Error::InvalidForIterator(_)));
+        assert_eq!(error.short_message(), "Invalid for-loop iterator");
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("expected an iterator, found int")
+        );
+        assert_eq!(error.notes().len(), 2);
+        assert!(error.notes()[0].contains("zero-argument function"));
+        assert_eq!(
+            error.notes()[1],
+            "Possible fix: provide an iterator expression"
+        );
+    }
+
+    #[test]
+    fn for_loop_suggests_iterator_conversion_for_array() {
+        let error = parse_unwrap_first_error("for value in [1, 2] { break }");
+        assert!(matches!(&error, Error::InvalidForIterator(_)));
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("expected an iterator, found [int]")
+        );
+        assert_eq!(
+            error.notes()[1],
+            "Possible fix: append `~` to convert this array to an iterator"
+        );
     }
 
     #[test]
