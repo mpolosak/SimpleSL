@@ -1,7 +1,9 @@
 use super::{Exec, ExecResult, Instruction, Recreate, local_variable::LocalVariables};
 use crate::{
     Error,
-    errors::{ArrayPatternRequiresElse, ErrorWithRange, SetPatternNotMatched, WrongType},
+    errors::{
+        ArrayPatternRequiresElse, ErrorWithRange, SetElseDoesNotDiverge, SetPatternNotMatched,
+    },
     instruction::{
         BaseInstruction,
         function::Function,
@@ -179,10 +181,10 @@ impl SetElse {
         let else_pair = inner.next().unwrap();
         let span = else_pair.as_span();
         let else_instruction = Instruction::new(else_pair, parsing_context, errors);
-        if else_instruction.return_type() != Type::Never {
-            let error = WrongType {
-                ident: "else branch".into(),
-                expected_type: Type::Never,
+        let else_return_type = else_instruction.return_type();
+        if else_return_type != Type::Never {
+            let error = SetElseDoesNotDiverge {
+                return_type: else_return_type,
             }
             .into();
             let span = range_from_pest_span(&span);
@@ -276,7 +278,7 @@ impl ReturnType for ConditionSet {
 mod tests {
     use crate::{
         self as simplesl, Code, Error, Interpreter,
-        errors::{InvalidCondition, SelfContradictoryPattern, SetPatternNotMatched, WrongType},
+        errors::{InvalidCondition, SelfContradictoryPattern, SetPatternNotMatched},
         test::parse_unwrap_first_error,
         variable::{Array, Type, Variable},
     };
@@ -312,20 +314,21 @@ mod tests {
 
     #[test]
     fn rejects_non_diverging_else() {
-        assert_eq!(
-            parse_unwrap_first_error(
-                "sum_pair := (value: int | (int, int)) -> int {
+        let error = parse_unwrap_first_error(
+            "sum_pair := (value: int | (int, int)) -> int {
                     (left, right): (int, int) = value else { 0 }
                     return left + right
                 }
-                sum_pair(4)"
-            ),
-            WrongType {
-                ident: "else branch".into(),
-                expected_type: Type::Never
-            }
-            .into()
+                sum_pair(4)",
         );
+        assert!(matches!(&error, Error::SetElseDoesNotDiverge(_)));
+        let diagnostic = error.diagnostic(10..15);
+        assert_eq!(diagnostic.message, "Set else branch does not diverge");
+        assert_eq!(
+            diagnostic.labels[0].message,
+            "else branch returns int instead of diverging"
+        );
+        assert_eq!(diagnostic.notes.len(), 2);
     }
 
     #[test]

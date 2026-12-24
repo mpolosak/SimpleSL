@@ -143,6 +143,8 @@ pub enum Error {
     #[from]
     ArrayPatternRequiresElse(ArrayPatternRequiresElse),
     #[from]
+    SetElseDoesNotDiverge(SetElseDoesNotDiverge),
+    #[from]
     SetPatternNotMatched(SetPatternNotMatched),
     #[from]
     InvalidArrayLength(InvalidArrayLength),
@@ -184,6 +186,7 @@ impl Error {
             Error::WrongArgument(error) => error.short_message().to_string(),
             Error::SetPatternNotMatched(error) => error.short_message().to_string(),
             Error::ArrayPatternRequiresElse(error) => error.short_message().to_string(),
+            Error::SetElseDoesNotDiverge(error) => error.short_message().to_string(),
             Error::CannotReduce(error) => error.short_message().to_string(),
             Error::NotAFunction(error) => error.short_message().to_string(),
             Error::SelfContradictoryPattern(error) => error.short_message().to_string(),
@@ -201,6 +204,10 @@ impl Error {
                 };
                 Some(format!("missing coverage for {uncovered}"))
             }
+            Error::SetElseDoesNotDiverge(error) => Some(format!(
+                "else branch returns {} instead of diverging",
+                error.return_type
+            )),
             Error::InvalidStringEscape(error) => Some(invalid_string_escape_label(error)),
             Error::Parsing(error) => Some(error.message().into_owned()),
             Error::VariableDoesntExist(error) => {
@@ -400,6 +407,7 @@ impl Error {
                         .with_message("this is the value being destructured".to_string()),
                 );
             }
+            Error::SetElseDoesNotDiverge(_) => {}
             _ => {}
         }
 
@@ -566,6 +574,12 @@ impl Error {
                 "Possible fix: add an `else` branch to handle values that do not match the array pattern"
                     .to_string(),
             ],
+            Error::SetElseDoesNotDiverge(_) => vec![
+                "A `set ... else` branch must not continue normally because it runs only when the pattern fails"
+                    .to_string(),
+                "Possible fix: end the branch with `return`, `break`, or `continue`, or another diverging expression"
+                    .to_string(),
+            ],
             Error::CannotReduce(error) => vec![
                 format!(
                     "The `$` reduction operator requires an iterator, but `{}` has type {}",
@@ -637,6 +651,7 @@ impl PartialEq for Error {
             | (Self::MissingReturn(l0), Self::MissingReturn(r0))
             | (Self::MissingStructField(l0), Self::MissingStructField(r0))
             | (Self::SetPatternNotMatched(l0), Self::SetPatternNotMatched(r0))
+            | (Self::SetElseDoesNotDiverge(l0), Self::SetElseDoesNotDiverge(r0))
             | (Self::WrongArgument(l0), Self::WrongArgument(r0))
             | (Self::InvalidMutInitialization(l0), Self::InvalidMutInitialization(r0))
             | (Self::InvalidCondition(l0), Self::InvalidCondition(r0))
@@ -889,6 +904,18 @@ pub struct ArrayPatternRequiresElse {
 impl ArrayPatternRequiresElse {
     pub fn short_message(&self) -> &'static str {
         "Array pattern requires else branch"
+    }
+}
+
+#[derive(Debug, PartialEq, Eq, Display)]
+#[display("Set else branch must diverge, but returns {return_type}")]
+pub struct SetElseDoesNotDiverge {
+    pub return_type: Type,
+}
+
+impl SetElseDoesNotDiverge {
+    pub fn short_message(&self) -> &'static str {
+        "Set else branch does not diverge"
     }
 }
 
