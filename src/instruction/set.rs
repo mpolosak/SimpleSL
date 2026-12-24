@@ -1,7 +1,7 @@
 use super::{Exec, ExecResult, Instruction, Recreate, local_variable::LocalVariables};
 use crate::{
     Error,
-    errors::{ErrorWithRange, SetPatternNotMatched, WrongType},
+    errors::{ArrayPatternRequiresElse, ErrorWithRange, SetPatternNotMatched, WrongType},
     instruction::{
         BaseInstruction,
         function::Function,
@@ -30,13 +30,16 @@ impl Set {
     ) -> Self {
         let is_declaration = pair.as_rule() == Rule::set;
         let range = range_from_pest_span(&pair.as_span());
+        let mut inner = pair.clone().into_inner();
+        let pattern_range = range_from_pest_span(&inner.next().unwrap().as_span());
+        let value_range = range_from_pest_span(&inner.next().unwrap().as_span());
         let (set, error) = Self::new(pair, parsing_context, errors);
         if is_declaration && matches!(&set.pattern.destruct_pattern, DestructPattern::Array { .. })
         {
-            let error = Error::ArrayPatternRequiresElse;
+            let error = Error::from(ArrayPatternRequiresElse { value_range });
             errors.push(ErrorWithRange {
                 error,
-                range: range.clone(),
+                range: pattern_range,
             });
         }
         if !set.pattern.is_matched(&set.instruction.return_type()) {
@@ -435,10 +438,10 @@ mod tests {
 
     #[test]
     fn rejects_array_destructuring_without_else_branch() {
-        assert_eq!(
+        assert!(matches!(
             parse_unwrap_first_error("[first, second] := [2, 3]"),
-            Error::ArrayPatternRequiresElse
-        );
+            Error::ArrayPatternRequiresElse(_)
+        ));
     }
 
     #[test]

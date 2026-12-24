@@ -140,8 +140,8 @@ pub enum Error {
     MissingStructField(MissingStructField),
     #[from]
     SelfContradictoryPattern(SelfContradictoryPattern),
-    #[display("Array patterns require an else branch")]
-    ArrayPatternRequiresElse,
+    #[from]
+    ArrayPatternRequiresElse(ArrayPatternRequiresElse),
     #[from]
     SetPatternNotMatched(SetPatternNotMatched),
     #[from]
@@ -180,6 +180,7 @@ impl Error {
             Error::WrongNumberOfArguments(error) => error.short_message().to_string(),
             Error::WrongArgument(error) => error.short_message().to_string(),
             Error::SetPatternNotMatched(error) => error.short_message().to_string(),
+            Error::ArrayPatternRequiresElse(error) => error.short_message().to_string(),
             Error::NotAFunction(error) => error.short_message().to_string(),
             Error::SelfContradictoryPattern(error) => error.short_message().to_string(),
             _ => self.to_string(),
@@ -269,6 +270,9 @@ impl Error {
                 "value `{}` has type {} and cannot match this pattern",
                 error.ins, error.var_type
             )),
+            Error::ArrayPatternRequiresElse(_) => {
+                Some("array destructuring can fail when the value has too few elements".to_string())
+            }
             Error::NotAFunction(error) => Some(format!(
                 "`{}` has type {}, which is not a function",
                 error.ins, error.value_type
@@ -376,6 +380,12 @@ impl Error {
                             .with_message("pattern does not match this value".to_string()),
                     );
                 }
+            }
+            Error::ArrayPatternRequiresElse(error) => {
+                labels.push(
+                    Label::secondary((), error.value_range.clone())
+                        .with_message("this is the value being destructured".to_string()),
+                );
             }
             _ => {}
         }
@@ -524,6 +534,12 @@ impl Error {
                     error.pattern, error.var_type
                 ),
                 "Possible fix: change the pattern or type annotation to match the value, or add an `else` branch if destructuring can fail"
+                    .to_string(),
+            ],
+            Error::ArrayPatternRequiresElse(_) => vec![
+                "Array destructuring may fail when the value has fewer elements than the pattern expects"
+                    .to_string(),
+                "Possible fix: add an `else` branch to handle values that do not match the array pattern"
                     .to_string(),
             ],
             Error::NotAFunction(error) => vec![
@@ -815,6 +831,18 @@ pub struct SetPatternNotMatched {
     pub pattern_range: Option<Range<usize>>,
 }
 
+#[derive(Debug, PartialEq, Eq, Display)]
+#[display("Array destructuring requires an else branch to handle values that do not match")]
+pub struct ArrayPatternRequiresElse {
+    pub value_range: Range<usize>,
+}
+
+impl ArrayPatternRequiresElse {
+    pub fn short_message(&self) -> &'static str {
+        "Array pattern requires else branch"
+    }
+}
+
 impl SetPatternNotMatched {
     pub fn short_message(&self) -> &'static str {
         "Pattern does not match value"
@@ -1039,6 +1067,29 @@ mod tests {
         assert_eq!(diagnostic.labels.len(), 2);
         assert_eq!(diagnostic.labels[0].range, 20..25);
         assert_eq!(diagnostic.labels[1].range, 0..26);
+        assert_eq!(diagnostic.notes.len(), 2);
+    }
+
+    #[test]
+    fn array_pattern_requires_else_has_diagnostic_details() {
+        let error = ArrayPatternRequiresElse {
+            value_range: 18..25,
+        };
+        assert!(error.to_string().contains("requires an else branch"));
+
+        let error = Error::from(error);
+        assert_eq!(error.short_message(), "Array pattern requires else branch");
+        assert_eq!(
+            error.primary_label(),
+            Some("array destructuring can fail when the value has too few elements".to_string())
+        );
+        assert_eq!(error.notes().len(), 2);
+
+        let diagnostic = error.diagnostic(0..12);
+        assert_eq!(diagnostic.message, "Array pattern requires else branch");
+        assert_eq!(diagnostic.labels.len(), 2);
+        assert_eq!(diagnostic.labels[0].range, 0..12);
+        assert_eq!(diagnostic.labels[1].range, 18..25);
         assert_eq!(diagnostic.notes.len(), 2);
     }
 
