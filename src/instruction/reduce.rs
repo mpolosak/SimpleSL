@@ -5,7 +5,7 @@ pub mod product;
 pub mod sum;
 use crate::{
     self as simplesl,
-    errors::{CannotReduce, ErrorWithRange, WrongType},
+    errors::{CannotReduce, ErrorWithRange, InvalidReduceFunction},
     instruction::{
         Instruction, InstructionWithRange, function::call::FunctionCall,
         parsing_context::ParsingContext, tuple::Tuple,
@@ -40,10 +40,11 @@ pub fn create_instruction(
         Type::Never
     });
     let function_return_type = function.return_type();
-    let return_type = function_return_type.return_type().unwrap_or_else(|| {
+    let function_result_type = function_return_type.return_type();
+    let return_type = function_result_type.clone().unwrap_or_else(|| {
         let element_type = element_type.clone();
-        let error = WrongType {
-            ident: "function".into(),
+        let error = InvalidReduceFunction {
+            given_type: function_return_type.clone(),
             expected_type: var_type!((any, element_type)->any),
         }
         .into();
@@ -53,9 +54,9 @@ pub fn create_instruction(
     });
     let acc_type = initial_value.return_type() | element_type.clone() | return_type.clone();
     let expected_function = var_type!((acc_type, element_type)->return_type);
-    if !function.return_type().matches(&expected_function) {
-        let error = WrongType {
-            ident: "function".into(),
+    if function_result_type.is_some() && !function_return_type.matches(&expected_function) {
+        let error = InvalidReduceFunction {
+            given_type: function_return_type.clone(),
             expected_type: expected_function,
         }
         .into();
@@ -64,7 +65,7 @@ pub fn create_instruction(
     }
 
     let mut reduce = Arc::unwrap_or_clone(Variable::from(REDUCE).into_function().unwrap());
-    reduce.return_type = function_return_type.return_type().unwrap_or(Type::Never);
+    reduce.return_type = function_result_type.unwrap_or(Type::Never);
 
     let args = Tuple {
         elements: [
@@ -84,7 +85,7 @@ pub fn create_instruction(
 mod tests {
     use crate::{
         self as simplesl, Code, Interpreter,
-        errors::{CannotReduce, WrongType},
+        errors::{CannotReduce, InvalidReduceFunction},
         test::parse_unwrap_first_error,
         variable::Variable,
     };
@@ -127,14 +128,14 @@ mod tests {
         );
         assert_eq!(
             parse_unwrap_first_error("() -> #Some(int) {return #Some(0)} $0 5"),
-            WrongType {
-                ident: "function".into(),
+            InvalidReduceFunction {
+                given_type: var_type!(int),
                 expected_type: var_type!((any, int)->any)
             }
             .into()
         );
-        let expected_error = WrongType {
-            ident: "function".into(),
+        let expected_error = InvalidReduceFunction {
+            given_type: var_type!(int),
             expected_type: var_type!((any, int)->any),
         }
         .into();
@@ -146,16 +147,24 @@ mod tests {
             parse_unwrap_first_error(
                 "() -> #Some(int) {return #Some(0)} $0 (a: any, b:float) -> any {}"
             ),
-            expected_error
+            InvalidReduceFunction {
+                given_type: var_type!((any, float)->any),
+                expected_type: var_type!((any, int)->any),
+            }
+            .into()
         );
         assert_eq!(
             parse_unwrap_first_error(
                 "() -> #Some(int) {return #Some(0)} $0 (a: int, b: int) -> any {}"
             ),
-            expected_error
+            InvalidReduceFunction {
+                given_type: var_type!((int, int)->any),
+                expected_type: var_type!((any, int)->any),
+            }
+            .into()
         );
-        let expected_error = WrongType {
-            ident: "function".into(),
+        let expected_error = InvalidReduceFunction {
+            given_type: var_type!((int, int)->float),
             expected_type: var_type!((float|int, int)->float),
         }
         .into();

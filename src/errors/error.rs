@@ -93,13 +93,13 @@ pub enum Error {
     #[from]
     CannotReduce(CannotReduce),
     #[from]
+    InvalidReduceFunction(InvalidReduceFunction),
+    #[from]
     InvalidForIterator(InvalidForIterator),
     #[display("Continue outside loop")]
     ContinueOutsideLoop,
     #[from]
     VariableDoesntExist(VariableDoesntExist),
-    #[from]
-    WrongType(WrongType),
     #[from]
     WrongNumberOfArguments(WrongNumberOfArguments),
     #[from]
@@ -193,6 +193,7 @@ impl Error {
             Error::SetElseDoesNotDiverge(error) => error.short_message().to_string(),
             Error::ForLoopPatternNotMatched(error) => error.short_message().to_string(),
             Error::CannotReduce(error) => error.short_message().to_string(),
+            Error::InvalidReduceFunction(error) => error.short_message().to_string(),
             Error::InvalidForIterator(error) => error.short_message().to_string(),
             Error::NotAFunction(error) => error.short_message().to_string(),
             Error::SelfContradictoryPattern(error) => error.short_message().to_string(),
@@ -213,6 +214,10 @@ impl Error {
             Error::SetElseDoesNotDiverge(error) => Some(format!(
                 "else branch returns {} instead of diverging",
                 error.return_type
+            )),
+            Error::InvalidReduceFunction(error) => Some(format!(
+                "reducer has type {}; expected a function compatible with {}",
+                error.given_type, error.expected_type
             )),
             Error::ForLoopPatternNotMatched(_) => {
                 Some("pattern cannot match iterator elements".to_string())
@@ -635,6 +640,12 @@ impl Error {
                 "Possible fix: provide an iterator expression that yields values with the `#Some(value)` and `#None` protocol"
                     .to_string(),
             ],
+            Error::InvalidReduceFunction(_) => vec![
+                "A reducer must be a function that accepts the accumulator and each iterator element, then returns a value"
+                    .to_string(),
+                "Possible fix: provide a reducer function with parameters compatible with the accumulator and iterator element types"
+                    .to_string(),
+            ],
             Error::NotAFunction(error) => vec![
                 format!(
                     "Only values with a function type can be called; `{}` has type {}",
@@ -687,9 +698,9 @@ impl PartialEq for Error {
             | (Self::NotAFunction(l0), Self::NotAFunction(r0))
             | (Self::UnknownFunctionParameters(l0), Self::UnknownFunctionParameters(r0))
             | (Self::CannotReduce(l0), Self::CannotReduce(r0))
+            | (Self::InvalidReduceFunction(l0), Self::InvalidReduceFunction(r0))
             | (Self::InvalidForIterator(l0), Self::InvalidForIterator(r0))
             | (Self::SelfContradictoryPattern(l0), Self::SelfContradictoryPattern(r0))
-            | (Self::WrongType(l0), Self::WrongType(r0))
             | (Self::WrongNumberOfArguments(l0), Self::WrongNumberOfArguments(r0))
             | (Self::InvalidTupleIndex(l0), Self::InvalidTupleIndex(r0))
             | (Self::InvalidUnaryOperation(l0), Self::InvalidUnaryOperation(r0))
@@ -754,6 +765,19 @@ pub struct CannotReduce {
 }
 
 #[derive(Debug, PartialEq, Eq, Display)]
+#[display("Invalid reducer type {given_type}; expected a function compatible with {expected_type}")]
+pub struct InvalidReduceFunction {
+    pub given_type: Type,
+    pub expected_type: Type,
+}
+
+impl InvalidReduceFunction {
+    pub fn short_message(&self) -> &'static str {
+        "Invalid reduction function"
+    }
+}
+
+#[derive(Debug, PartialEq, Eq, Display)]
 #[display("Cannot iterate over {expression} of type {given_type}; an iterator is required")]
 pub struct InvalidForIterator {
     pub expression: Arc<str>,
@@ -778,13 +802,6 @@ impl CannotReduce {
 )]
 pub struct VariableDoesntExist {
     pub ident: Arc<str>,
-}
-
-#[derive(Debug, PartialEq, Eq, Display)]
-#[display("{ident} should be {expected_type}")]
-pub struct WrongType {
-    pub ident: Arc<str>,
-    pub expected_type: Type,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -1349,6 +1366,30 @@ mod tests {
         assert_eq!(diagnostic.message, "Cannot reduce this value");
         assert_eq!(diagnostic.labels.len(), 1);
         assert_eq!(diagnostic.labels[0].range, 10..15);
+        assert_eq!(diagnostic.notes.len(), 2);
+    }
+
+    #[test]
+    fn invalid_reduce_function_has_diagnostic_details() {
+        let error = InvalidReduceFunction {
+            given_type: Type::Int,
+            expected_type: var_type!((any, int)->any),
+        };
+
+        assert!(error.to_string().contains("Invalid reducer type int"));
+
+        let error = Error::from(error);
+        assert_eq!(error.short_message(), "Invalid reduction function");
+        assert_eq!(
+            error.primary_label().as_deref(),
+            Some("reducer has type int; expected a function compatible with (any, int)->any")
+        );
+        assert_eq!(error.notes().len(), 2);
+
+        let diagnostic = error.diagnostic(12..13);
+        assert_eq!(diagnostic.message, "Invalid reduction function");
+        assert_eq!(diagnostic.labels.len(), 1);
+        assert_eq!(diagnostic.labels[0].range, 12..13);
         assert_eq!(diagnostic.notes.len(), 2);
     }
 
