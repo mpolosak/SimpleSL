@@ -635,7 +635,7 @@ impl Error {
             }
             Error::InvalidFieldAccess(_) => vec![
                 "Field access with `.` is only supported for struct values".to_string(),
-                "Possible fix: use a struct value with the desired field, or use indexing if this is an array or tuple"
+                "Possible fix: use a struct value with the desired field"
                     .to_string(),
             ],
             Error::CannotSlice(_) => vec![
