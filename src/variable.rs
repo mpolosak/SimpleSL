@@ -22,7 +22,7 @@ use match_any::match_any;
 use pest::Parser;
 use simplesl_macros::var;
 use simplesl_parser::{Rule, SimpleSLParser};
-use std::{collections::HashMap, fmt, io, sync::Arc};
+use std::{collections::HashMap, fmt, io, num::ParseIntError, sync::Arc};
 pub use r#type::{ReturnType, Type, Typed};
 use typle::typle;
 pub use {
@@ -305,6 +305,18 @@ impl<T: Tuple<Variable>> From<T> for Variable {
     fn from(value: T) -> Self {
         let vars: [Variable; Tuple::LEN] = value.into();
         Variable::Tuple(vars.into())
+    }
+}
+
+impl From<Result<i64, ParseIntError>> for Variable {
+    fn from(value: Result<i64, ParseIntError>) -> Self {
+        match value {
+            Ok(int) => var!(#Ok(int)),
+            Err(error) => {
+                let message = error.to_string();
+                var!(#Err(message))
+            }
+        }
     }
 }
 

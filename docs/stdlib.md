@@ -29,9 +29,9 @@ Converts an integer to a float; a float is returned unchanged.
 Converts a float to an integer by truncating toward zero; an integer is returned
 unchanged.
 
-### `parse_int(string: string) -> int | #None`
+### `parse_int(string: string) -> #Ok(int) | #Err(string)`
 
-Parses a string as a signed integer. Returns `#None` if parsing fails.
+Parses a string as a signed integer.
 
 ### `parse_float(string: string) -> float | #None`
 

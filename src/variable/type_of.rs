@@ -125,3 +125,9 @@ impl TypeOf for T {
         var_type!(struct{})
     }
 }
+
+impl TypeOf for Result<i64, std::num::ParseIntError> {
+    fn type_of() -> Type {
+        var_type!(#Ok(int)|#Err(string))
+    }
+}

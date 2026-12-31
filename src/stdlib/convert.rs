@@ -21,8 +21,8 @@ mod inner {
         }
     }
 
-    pub fn parse_int(string: &str) -> Option<i64> {
-        string.parse::<i64>().ok()
+    pub fn parse_int(string: &str) -> Result<i64, std::num::ParseIntError> {
+        string.parse::<i64>()
     }
 
     pub fn parse_float(string: &str) -> Option<f64> {
