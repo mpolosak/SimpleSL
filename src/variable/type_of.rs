@@ -131,3 +131,9 @@ impl TypeOf for Result<i64, std::num::ParseIntError> {
         var_type!(#Ok(int)|#Err(string))
     }
 }
+
+impl TypeOf for Result<f64, std::num::ParseFloatError> {
+    fn type_of() -> Type {
+        var_type!(#Ok(float)|#Err(string))
+    }
+}

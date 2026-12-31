@@ -25,8 +25,8 @@ mod inner {
         string.parse::<i64>()
     }
 
-    pub fn parse_float(string: &str) -> Option<f64> {
-        string.parse::<f64>().ok()
+    pub fn parse_float(string: &str) -> Result<f64, std::num::ParseFloatError> {
+        string.parse::<f64>()
     }
 
     pub fn to_string(variable: &Variable) -> String {

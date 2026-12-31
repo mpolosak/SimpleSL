@@ -22,7 +22,7 @@ use match_any::match_any;
 use pest::Parser;
 use simplesl_macros::var;
 use simplesl_parser::{Rule, SimpleSLParser};
-use std::{collections::HashMap, fmt, io, num::ParseIntError, sync::Arc};
+use std::{collections::HashMap, fmt, io, num::{ParseFloatError, ParseIntError}, sync::Arc};
 pub use r#type::{ReturnType, Type, Typed};
 use typle::typle;
 pub use {
@@ -312,6 +312,18 @@ impl From<Result<i64, ParseIntError>> for Variable {
     fn from(value: Result<i64, ParseIntError>) -> Self {
         match value {
             Ok(int) => var!(#Ok(int)),
+            Err(error) => {
+                let message = error.to_string();
+                var!(#Err(message))
+            }
+        }
+    }
+}
+
+impl From<Result<f64, ParseFloatError>> for Variable {
+    fn from(value: Result<f64, ParseFloatError>) -> Self {
+        match value {
+            Ok(float) => var!(#Ok(float)),
             Err(error) => {
                 let message = error.to_string();
                 var!(#Err(message))

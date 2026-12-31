@@ -33,9 +33,9 @@ unchanged.
 
 Parses a string as a signed integer.
 
-### `parse_float(string: string) -> float | #None`
+### `parse_float(string: string) -> #Ok(float) | #Err(string)`
 
-Parses a string as a float. Returns `#None` if parsing fails.
+Parses a string as a float.
 
 ### `to_string(variable: any) -> string`
 
