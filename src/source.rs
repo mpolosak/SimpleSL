@@ -1,6 +1,6 @@
 use std::{fs, io};
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Source {
     name: Option<String>,
     content: String,

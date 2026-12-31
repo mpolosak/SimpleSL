@@ -72,7 +72,7 @@ impl Error {
             Error::InvalidForIterator(error) => {
                 Some(format!("expected an iterator, found {}", error.given_type))
             }
-            Error::InvalidStringEscape(error) => Some(invalid_string_escape_label(error)),
+            Error::InvalidStringEscape(error) => Some(error.primary_label()),
             Error::ImportIoError(error) => Some(format!("cannot read file: {}", error.source)),
             Error::ReturnOutsideFunction => {
                 Some("`return` can only be used inside a function body".to_string())

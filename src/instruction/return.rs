@@ -1,10 +1,10 @@
-use super::{local_variable::LocalVariables, ExecStop, Instruction};
+use super::{ExecStop, Instruction, local_variable::LocalVariables};
 use crate::{
+    Error,
     errors::{ErrorWithRange, WrongReturn},
-    instruction::{panic::Panic, parsing_context::ParsingContext, BaseInstruction, Exec, Recreate},
+    instruction::{BaseInstruction, Exec, Recreate, panic::Panic, parsing_context::ParsingContext},
     range_from_pest_span,
     variable::{ReturnType, Type, Variable},
-    Error,
 };
 use pest::iterators::Pair;
 use simplesl_parser::Rule;

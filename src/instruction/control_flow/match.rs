@@ -2,8 +2,8 @@ use super::match_arm::MatchArm;
 use crate::{
     errors::{ErrorWithRange, MatchNotCovered},
     instruction::{
-        local_variable::LocalVariables, parsing_context::ParsingContext, BaseInstruction, Exec,
-        ExecResult, Instruction, Recreate,
+        BaseInstruction, Exec, ExecResult, Instruction, Recreate, local_variable::LocalVariables,
+        parsing_context::ParsingContext,
     },
     interpreter::Interpreter,
     range_from_pest_span,

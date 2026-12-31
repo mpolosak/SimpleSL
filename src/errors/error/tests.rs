@@ -176,7 +176,7 @@ fn cannot_be_parsed_has_diagnostic_details() {
 fn cannot_unescape_string_has_diagnostic_details() {
     let error = unescaper::unescape("\\q").unwrap_err();
 
-    let error = Error::InvalidStringEscape(error);
+    let error = Error::InvalidStringEscape(error.into());
     assert_eq!(error.short_message(), "Invalid string escape");
     assert_eq!(
         error.primary_label().as_deref(),
@@ -193,8 +193,9 @@ fn cannot_unescape_string_has_diagnostic_details() {
 
 #[test]
 fn invalid_string_escape_label_describes_failure() {
-    let incomplete = Error::InvalidStringEscape(unescaper::unescape("\\x0").unwrap_err());
-    let invalid_number = Error::InvalidStringEscape(unescaper::unescape("\\xGG").unwrap_err());
+    let incomplete = Error::InvalidStringEscape(unescaper::unescape("\\x0").unwrap_err().into());
+    let invalid_number =
+        Error::InvalidStringEscape(unescaper::unescape("\\xGG").unwrap_err().into());
 
     assert_eq!(
         incomplete.primary_label().as_deref(),

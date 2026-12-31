@@ -3,6 +3,40 @@ use derive_more::Display;
 use std::{fmt, ops::Range, sync::Arc};
 
 #[derive(Debug, Display)]
+#[display("{_0}")]
+pub struct InvalidStringEscape(pub unescaper::Error);
+
+impl InvalidStringEscape {
+    pub fn primary_label(&self) -> String {
+        match &self.0 {
+            unescaper::Error::IncompleteStr(_) => "incomplete escape sequence".to_string(),
+            unescaper::Error::InvalidChar { .. } => "invalid escape sequence".to_string(),
+            unescaper::Error::ParseIntError { .. } => "invalid numeric escape sequence".to_string(),
+        }
+    }
+}
+
+impl PartialEq for InvalidStringEscape {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.to_string() == other.0.to_string()
+    }
+}
+
+impl Eq for InvalidStringEscape {}
+
+impl From<unescaper::Error> for InvalidStringEscape {
+    fn from(error: unescaper::Error) -> Self {
+        Self(error)
+    }
+}
+
+impl std::error::Error for InvalidStringEscape {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.0)
+    }
+}
+
+#[derive(Debug, Display)]
 #[display("Failed to import `{path}`: {source}")]
 pub struct ImportIoError {
     pub path: Box<str>,

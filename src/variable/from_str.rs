@@ -182,7 +182,7 @@ pub(crate) fn string_from_pair(pair: Pair<Rule>) -> Result<String, ErrorWithRang
     unescaper::unescape(value).map_err(|error| {
         let range = invalid_string_escape_range(value, value_range, &error);
         ErrorWithRange {
-            error: Error::InvalidStringEscape(error),
+            error: Error::InvalidStringEscape(error.into()),
             range,
         }
     })
