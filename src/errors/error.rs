@@ -146,14 +146,14 @@ pub enum Error {
     SetElseDoesNotDiverge(SetElseDoesNotDiverge),
     #[from]
     ForLoopPatternNotMatched(ForLoopPatternNotMatched),
-    #[from]
-    SetPatternNotMatched(SetPatternNotMatched),
+    #[from(SetPatternNotMatched)]
+    SetPatternNotMatched(Box<SetPatternNotMatched>),
     #[from]
     InvalidArrayLength(InvalidArrayLength),
     #[from]
     NotAFunction(NotAFunction),
-    #[from]
-    WrongArgument(WrongArgument),
+    #[from(WrongArgument)]
+    WrongArgument(Box<WrongArgument>),
     #[from]
     InvalidCondition(InvalidCondition),
     #[from]
