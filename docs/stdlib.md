@@ -43,42 +43,39 @@ Returns the display representation of a value as a string.
 
 ## `std.fs`
 
-Filesystem functions return `#None` on success. On failure, they return an error
-struct with `error_code` and `msg` fields.
-
-### `file_read_to_string(path: string) -> string | struct{error_code: int, msg: string}`
+### `file_read_to_string(path: string) -> #Ok(string) | #Err(struct{error_code: int, msg: string})`
 
 Reads a UTF-8 text file and returns its contents.
 
-### `write_to_file(path: string, contents: string) -> #None | struct{error_code: int, msg: string}`
+### `write_to_file(path: string, contents: string) -> #Ok | #Err(struct{error_code: int, msg: string})`
 
 Writes `contents` to the file at `path`, creating or replacing the file.
 
-### `copy_file(from: string, to: string) -> #None | struct{error_code: int, msg: string}`
+### `copy_file(from: string, to: string) -> #Ok | #Err(struct{error_code: int, msg: string})`
 
 Copies a file from `from` to `to`.
 
-### `remove_file(path: string) -> #None | struct{error_code: int, msg: string}`
+### `remove_file(path: string) -> #Ok | #Err(struct{error_code: int, msg: string})`
 
 Removes a file.
 
-### `remove_dir(path: string) -> #None | struct{error_code: int, msg: string}`
+### `remove_dir(path: string) -> #Ok | #Err(struct{error_code: int, msg: string})`
 
 Removes an empty directory.
 
-### `remove_dir_all(path: string) -> #None | struct{error_code: int, msg: string}`
+### `remove_dir_all(path: string) -> #Ok | #Err(struct{error_code: int, msg: string})`
 
 Removes a directory and its contents recursively.
 
-### `create_dir(path: string) -> #None | struct{error_code: int, msg: string}`
+### `create_dir(path: string) -> #Ok | #Err(struct{error_code: int, msg: string})`
 
 Creates a single directory. Its parent directory must already exist.
 
-### `create_dir_all(path: string) -> #None | struct{error_code: int, msg: string}`
+### `create_dir_all(path: string) -> #Ok | #Err(struct{error_code: int, msg: string})`
 
 Creates a directory and any missing parent directories.
 
-### `rename(from: string, to: string) -> #None | struct{error_code: int, msg: string}`
+### `rename(from: string, to: string) -> #Ok | #Err(struct{error_code: int, msg: string})`
 
 Renames or moves a file or directory from `from` to `to`.
 
@@ -92,7 +89,7 @@ Prints a value to standard output followed by a newline.
 
 Prints the array elements joined by `sep`, followed by a newline.
 
-### `cgetline() -> string | struct{error_code: int, msg: string}`
+### `cgetline() -> #Ok(string) | #Err(struct{error_code: int, msg: string})`
 
 Reads a line from standard input. The line-feed character is removed. Returns
 an error struct if reading fails.
